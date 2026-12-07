@@ -5,8 +5,8 @@
 - Updated: 2026-12-08
 - Repository: https://github.com/nainauy/AdaAI
 - Active branch: `feature/phase1-foundation`
-- Latest implementation commit: `084b9abb39b4e6bf76cf96469c878e8d90e49c4d` — browser QA now covers required email verification; preceding commits enforce verification before session issuance and remove registration auto-login.
-- Latest verified CI before the required-verification policy change: [Run #124 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47876909695), validating commit `967af35d2f92546b1c3277f6d2486a443be7c67c`. CI for `084b9abb39b4e6bf76cf96469c878e8d90e49c4d` and its parent changes is pending.
+- Latest implementation commit: `d7ca68e4df3493848429f36a828d8fd95bc41b3d` — verification revokes any pre-verification sessions; session middleware also rejects unverified password accounts. Browser QA covers the required-verification flow.
+- Latest verified CI before the required-verification policy change: [Run #124 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47876909695), validating commit `967af35d2f92546b1c3277f6d2486a443be7c67c`. CI for required-verification changes (`084b9abb39b4e6bf76cf96469c878e8d90e49c4d` through `d7ca68e4df3493848429f36a828d8fd95bc41b3d`) is pending.
 - [Run #120 — FAILED](https://github.com/nainauy/AdaAI/actions/runs/47871637701) on commit `afa11eb30b580db402ab36be9de1e1138fefd1db`: API tests, PostgreSQL migration integration, typecheck, build and Phase 1 E2E passed; Playwright failed because `getByRole('alert')` matched two alerts on the reset-password page. Locator has been narrowed in commit `8294eb680a5658a3c96db6890edeed52b18e670a`.
 - CI Run #122 for `a40b7ee835fca47bcf961f9df10d77b2b45d6346` failed in expired-token fixture test #13 because `expires_at` was moved before `created_at`. Fixed in `967af35d2f92546b1c3277f6d2486a443be7c67c`. CI Run #124 passed all validation steps for the fix. Earlier migration baseline: [PostgreSQL 17 integration + full Phase 1 validation — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47863288796)
 - Previous verified baseline: `d77549320ec0502642d6ee2d0576087b154d7968`
@@ -42,7 +42,7 @@
 
 ## Immediate next actions
 
-1. Verify CI for `084b9abb39b4e6bf76cf96469c878e8d90e49c4d`; confirm API integration, typecheck, build, E2E, desktop and mobile Playwright pass.
+1. Verify CI for latest code commit `d7ca68e4df3493848429f36a828d8fd95bc41b3d`; confirm API integration, typecheck, build, E2E, desktop and mobile Playwright pass.
 2. Confirm registration creates no session, unverified login returns HTTP 403 `EMAIL_VERIFICATION_REQUIRED`, and verified login creates an HttpOnly session cookie through the BFF.
 3. Add API-level tests for email delivery failure/retry behavior and ensure unverified password-reset flows cannot grant access.
 4. Implement refresh-token rotation and reuse detection with lifecycle E2E tests.
