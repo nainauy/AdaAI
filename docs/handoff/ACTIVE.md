@@ -2,12 +2,13 @@
 
 > Single source of truth for the next developer/IDE/AI. Read this file before changing code.
 
-- Updated: 2026-12-07
+- Updated: 2026-12-08
 - Repository: https://github.com/nainauy/AdaAI
 - Active branch: `feature/phase1-foundation`
-- Latest implementation commit: `c9c6626fcd32a3d7bf78e96d2bb735203a2dcb2c` — email action token consumption guard tests added
-- Latest completed CI: [Run #116 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47868250067), validating commit `3b5da435754cad0014e4538838d75cbe17a3086c` (API unit/PostgreSQL migration integration, typecheck, build, Phase 1 E2E, desktop/mobile Playwright)
-- CI status for `c9c6626fcd32a3d7bf78e96d2bb735203a2dcb2c`: no workflow run/status is visible yet; verify before treating this test-only commit as green. Earlier migration baseline: [PostgreSQL 17 integration + full Phase 1 validation — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47863288796)
+- Latest implementation commit: `a40b7ee835fca47bcf961f9df10d77b2b45d6346` — PostgreSQL email-token lifecycle integration tests added; includes Playwright alert-locator fix from `8294eb680a5658a3c96db6890edeed52b18e670a`
+- Latest verified CI before current changes: [Run #116 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47868250067), validating commit `3b5da435754cad0014e4538838d75cbe17a3086c` (API unit/PostgreSQL migration integration, typecheck, build, Phase 1 E2E, desktop/mobile Playwright)
+- [Run #120 — FAILED](https://github.com/nainauy/AdaAI/actions/runs/47871637701) on commit `afa11eb30b580db402ab36be9de1e1138fefd1db`: API tests, PostgreSQL migration integration, typecheck, build and Phase 1 E2E passed; Playwright failed because `getByRole('alert')` matched two alerts on the reset-password page. Locator has been narrowed in commit `8294eb680a5658a3c96db6890edeed52b18e670a`.
+- CI for latest commit `a40b7ee835fca47bcf961f9df10d77b2b45d6346` has not yet been observed; do not mark it green until a workflow result is available. Earlier migration baseline: [PostgreSQL 17 integration + full Phase 1 validation — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47863288796)
 - Previous verified baseline: `d77549320ec0502642d6ee2d0576087b154d7968`
 - Previous CI: [Run #84 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47813894361)
 - Previous CI: [Run #91 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47836380220)
@@ -41,14 +42,16 @@
 
 ## Immediate next actions
 
-1. Verify CI for latest commit `c9c6626fcd32a3d7bf78e96d2bb735203a2dcb2c`; new unit coverage asserts token hashing, purpose scoping, atomic-consumption guards (`consumed_at IS NULL`, `expires_at > now()`), malformed-token short-circuit, and null results for expired/reused/unknown/wrong-purpose cases. These are mocked-client unit tests, not a substitute for PostgreSQL-backed lifecycle tests.
-2. Add PostgreSQL-backed API integration tests for valid, expired, reused, invalid, and wrong-purpose email-action tokens; verify delivery-failure behavior and registration/resend flows.
-3. Implement refresh-token rotation and reuse detection with lifecycle E2E tests.
-4. Add SSE streaming/cancellation, then complete production security, privacy, observability, backup/restore, and deployment-readiness review.
+1. Verify CI for latest commit `a40b7ee835fca47bcf961f9df10d77b2b45d6346`; includes four PostgreSQL-backed token lifecycle tests: hash-only storage + one-time consume + purpose scope, expiry/malformed rejection, replacement invalidation, and concurrent consumption with exactly one winner.
+2. Review CI and address any remaining test failures; confirm the Playwright reset-password alert locator fix.
+3. Add API-level integration tests for verification/reset endpoints, email delivery failure behavior, registration/resend flows, and whether login should require `email_verified_at`.
+4. Implement refresh-token rotation and reuse detection with lifecycle E2E tests.
+5. Add SSE streaming/cancellation, then complete production security, privacy, observability, backup/restore, and deployment-readiness review.
 
 ## Known gaps / constraints
 
-- Email verification and password recovery API/BFF/UI are implemented. CI Run #116 passed for the implementation commit; the subsequent token-unit-test commit has not yet shown a workflow run/status. Resend requires `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `APP_BASE_URL`; no provider credentials are configured or committed. Login is not yet gated on `email_verified_at`; decide and test enforcement before production.
+- Email verification and password recovery API/BFF/UI are implemented. CI Run #116 passed for the implementation commit; Run #120 failed only in Playwright due to a duplicate-alert locator, now corrected. Latest lifecycle-test commit CI is pending verification. Resend requires `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `APP_BASE_URL`; no provider credentials are configured or committed. Login is not yet gated on `email_verified_at`; decide and test enforcement before production.
+- PostgreSQL email token lifecycle integration coverage has been added but awaits CI confirmation.
 - Refresh-token rotation/reuse detection is not implemented.
 - SSE streaming and cancellation are not implemented.
 - Production runtime/security/observability review remains.
