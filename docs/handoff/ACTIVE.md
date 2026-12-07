@@ -5,14 +5,14 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Active branch: `feature/phase1-foundation`
-- Latest verified implementation commit: `5ec566b89a0a19b91d98324ef1f1f74f451cf443` — duplicate migration cleanup
-- Latest CI: [PostgreSQL 17 integration + full Phase 1 validation — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47863288796)
+- Latest implementation commit: `3b5da435754cad0014e4538838d75cbe17a3086c` — registration email verification flow and consumer screens (CI pending)
+- Latest CI: [Email-auth API/UI validation — IN PROGRESS](https://github.com/nainauy/AdaAI/actions/runs/47868250067). Earlier migration baseline: [PostgreSQL 17 integration + full Phase 1 validation — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47863288796)
 - Previous verified baseline: `d77549320ec0502642d6ee2d0576087b154d7968`
 - Previous CI: [Run #84 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47813894361)
 - Previous CI: [Run #91 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47836380220)
 - CI #93: PASSED (15 steps; unit tests, typecheck, build, E2E, desktop/mobile browser QA) for the unit-test-only change.
 - PostgreSQL 17 integration validation is GREEN on CI Run #47863288796. Both fresh install and legacy `001_initial.sql` upgrade tests passed; the complete validation job also passed API unit tests, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright QA.
-- Email-auth foundation has started: migration `006_email_action_tokens.sql` adds `users.email_verified_at` and a hashed, expiring, single-use token table; `email-tokens.ts` creates/consumes opaque tokens; `email-delivery.ts` provides a Resend adapter; unit tests cover token format/hash and provider behavior. Routes, BFF, and UI are not yet wired.
+- Email-auth API/BFF/UI are now wired: registration requests a verification email; endpoints cover verify/resend/forgot/reset; Web pages cover verification, forgot password, and reset password. Tokens are SHA-256 hashed, single-use and 30-minute expiry; reset revokes all sessions. API/UI validation is pending on CI Run #47868250067.
 - Duplicate migrations `002_auth_password.sql` and `005_session_device_metadata.sql` were removed; canonical migrations `002_password_hash.sql` and `005_auth_session_metadata.sql` remain.
 
 ## Current status
@@ -40,13 +40,13 @@
 
 ## Immediate next actions
 
-1. Wire the email-auth foundation into API routes: verification, resend, forgot-password, reset-password; use atomic token consumption, generic anti-enumeration responses, per-IP/account rate limits, and transactions for password changes. Then add same-origin web BFF and UI states.
+1. Complete CI and add API/PostgreSQL integration tests for expired, reused, invalid, and valid email-action tokens; verify delivery-failure behavior and registration/resend flows.
 2. Implement refresh-token rotation and reuse detection with lifecycle E2E tests.
 3. Add SSE streaming/cancellation, then complete production security, privacy, observability, backup/restore, and deployment-readiness review.
 
 ## Known gaps / constraints
 
-- Email verification and password recovery are in progress. Resend adapter is implemented but requires `RESEND_API_KEY` and `RESEND_FROM_EMAIL`; no provider credentials are configured or committed. API/BFF/UI integration remains.
+- Email verification and password recovery API/BFF/UI are implemented but full CI is pending. Resend requires `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `APP_BASE_URL`; no provider credentials are configured or committed. Login is not yet gated on `email_verified_at`; decide and test enforcement before production.
 - Refresh-token rotation/reuse detection is not implemented.
 - SSE streaming and cancellation are not implemented.
 - Production runtime/security/observability review remains.
