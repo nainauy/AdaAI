@@ -2,12 +2,12 @@
 
 > Single source of truth for the next developer/IDE/AI. Read this file before changing code.
 
-- Updated: 2026-12-07 08:45 UTC
+- Updated: 2026-12-07 09:05 UTC
 - Repository: https://github.com/nainauy/AdaAI
 - Branch: `feature/phase1-foundation`
-- Last implementation commit under validation: `c4f421162e1a3d139c6e7d3312cdc585bef0e877`
-- Handoff standard commit: `aa109ac50b351cb5dfcadf07f28854509a94199c`
-- Status: **IN PROGRESS — E2E CI failure needs fixing**
+- Latest implementation commit: `079561350f60cb42c0b0d83eabfadeddde9a5f56`
+- Previous Docker fix commit: `0dfd51d2a8dfa2935b603b4119042da057ed28b3`
+- Status: **IN PROGRESS — awaiting CI verification of Web bind fix and readiness checks**
 
 ## Current work item
 Stabilize Phase 1 Docker E2E pipeline, then continue authentication/session hardening.
@@ -17,29 +17,36 @@ Stabilize Phase 1 Docker E2E pipeline, then continue authentication/session hard
 - Node mock OpenAI-compatible provider: `tests/e2e/mock-provider.mjs`
 - Isolated QA Compose override: `docker-compose.qa.yml`
 - Phase 1 E2E suite: `tests/e2e/phase1.test.mjs`
-- CI workflow executes compose validation, unit tests, typecheck, build, isolated stack startup, E2E, logs-on-failure, teardown.
+- CI workflow validates Compose, runs API tests/typecheck/build, starts isolated services, runs E2E, collects logs on failure, and tears down.
 - Handoff standard: `docs/HANDOFF.md`
+- Reusable template: `docs/HANDOFF_TEMPLATE.md`
 
-## Verified CI evidence
-Latest relevant run: https://github.com/nainauy/AdaAI/actions/runs/47782147220
+## Root cause found from CI run 47782147220
+- API health check returned HTTP 200, but first registration request to `127.0.0.1:3000` failed with `TypeError: fetch failed`.
+- Docker logs showed Next standalone server announcing Local/Network URL with container hostname.
+- Root cause: standalone `server.js` uses `HOSTNAME` as its bind address; container runtime sets HOSTNAME to its container ID, making it unreachable via published localhost port.
+- Fix committed: `apps/web/Dockerfile` now sets `ENV HOSTNAME=0.0.0.0`.
+- E2E readiness now waits for both API health endpoint and actual Web root endpoint, with bounded retries and diagnostic timeout messages.
 
-Run result: **FAILED** (do not report E2E as passing).
-- Docker Compose config: passed
-- API gateway unit tests: passed (6/6)
-- TypeScript typecheck: passed
+## Changes in latest commits
+- `0dfd51d2a8dfa2935b603b4119042da057ed28b3`: set Next standalone bind host to 0.0.0.0.
+- `079561350f60cb42c0b0d83eabfadeddde9a5f56`: wait for API and Web readiness before tests; improve timeout diagnostics; increase test timeout.
+
+## Verification evidence
+Previous CI run: https://github.com/nainauy/AdaAI/actions/runs/47782147220
+- Compose config: passed
+- API unit tests: passed (6/6)
+- Typecheck: passed
 - Production build: passed
-- Docker image build and service startup: passed
-- Phase 1 E2E: failed at first registration request with `TypeError: fetch failed` from `tests/e2e/phase1.test.mjs` register helper.
-- API health check returned 200, but web service log showed `Starting...` and the test attempted the web request immediately. Likely missing web readiness wait; verify before changing.
-- Cleanup ran successfully.
-Job log evidence: workflow job ID `146503442310`, run ID `47782147220`.
+- Docker image build/start: passed
+- E2E: failed before fix due to Web listener binding issue.
+- No post-fix CI result verified yet. Do not claim E2E passed until the new run is green.
 
 ## Immediate next actions
-1. Inspect `tests/e2e/phase1.test.mjs`, `docker-compose.yml`, and `.github/workflows/ci.yml`.
-2. Add a bounded readiness wait for the actual web endpoint (not only API `/health`); fail with clear diagnostics and timeout. Prefer an existing web health endpoint if available; otherwise probe the registration/login page or a known web route.
-3. Re-run E2E locally if environment permits, then push commit to this branch.
-4. Verify a new GitHub Actions run. Do not claim success until E2E step is green.
-5. Once E2E is stable, inspect auth/session code and design server-side JWT revocation. Add tests before implementation; do not assume logout currently revokes server-side tokens (known gap: current logout clears browser cookie only).
+1. Inspect the new GitHub Actions run for commit `079561350f60cb42c0b0d83eabfadeddde9a5f56` and latest handoff commit.
+2. Confirm Docker logs show Web listening on `0.0.0.0:3000` and both readiness probes pass.
+3. If E2E fails, inspect exact failure and container logs; fix root cause, commit, and update this handoff.
+4. If E2E passes, add focused auth/session tests for logout invalidation, then design server-side JWT revocation before implementing it.
 
 ## Known gaps after E2E
 - Server-side JWT revocation/session invalidation.
@@ -57,7 +64,8 @@ git status --short --branch
 git log -5 --oneline
 ```
 
-Inspect files:
+Relevant files:
+- `apps/web/Dockerfile`
 - `tests/e2e/phase1.test.mjs`
 - `docker-compose.yml`
 - `docker-compose.qa.yml`
@@ -65,8 +73,5 @@ Inspect files:
 - `services/api-gateway`
 - `apps/web`
 
-CI run:
-- `https://github.com/nainauy/AdaAI/actions/runs/47782147220`
-
 ## Handoff instruction
-Continue by fixing the E2E startup race. Verify the web service is ready before the first registration request, add useful timeout diagnostics, commit to `feature/phase1-foundation`, and inspect the resulting CI run. Preserve all existing tests and do not merge or deploy.
+Continue by checking GitHub Actions for the latest commit. Do not repeat the previous diagnosis: the standalone bind host has been corrected. Verify both API and Web readiness and inspect E2E output. If green, move to logout/session revocation test design. Keep this file current and do not merge or deploy.
