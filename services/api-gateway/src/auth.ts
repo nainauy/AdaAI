@@ -49,7 +49,7 @@ export async function verifyAccessToken(token: string): Promise<JWTPayload> {
 
 const defaultSessionLookup: SessionLookup = async (tokenId, userId) => {
   const session = await pool.query(
-    "SELECT id FROM auth_sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()",
+    "SELECT s.id FROM auth_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL AND s.expires_at > now() AND (u.auth_provider <> 'password' OR u.email_verified_at IS NOT NULL)",
     [tokenId, userId]
   );
   return Boolean(session.rowCount);
