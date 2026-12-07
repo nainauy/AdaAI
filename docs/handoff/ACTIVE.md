@@ -5,10 +5,10 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Branch: `feature/phase1-foundation`
-- Latest implementation commit: `SESSION-METADATA-COMMIT-PENDING` (session device metadata)
+- Latest implementation commit: `12a7d4f31d8f5b4bda55db861f9edb98c4661272` (session device metadata test fixture)
 - Latest fully green CI: [Run #57 — passed](https://github.com/nainauy/AdaAI/actions/runs/47801301793)
 - Recent failed security runs: [Run #50](https://github.com/nainauy/AdaAI/actions/runs/47795979161), [Run #51](https://github.com/nainauy/AdaAI/actions/runs/47796115496), [Run #52](https://github.com/nainauy/AdaAI/actions/runs/47797523345)
-- Status: **FOUNDATION BASELINE GREEN; ORIGIN GUARD FIXED; DISTRIBUTED AUTH RATE LIMIT IMPLEMENTED; RETRY-AFTER BFF HEADER FIX VERIFIED; RETENTION CLEANUP IMPLEMENTED AND CI VERIFIED; SESSION DEVICE METADATA IMPLEMENTED; CI PENDING**
+- Status: **FOUNDATION BASELINE GREEN; ORIGIN GUARD FIXED; DISTRIBUTED AUTH RATE LIMIT IMPLEMENTED; RETRY-AFTER BFF HEADER FIX VERIFIED; RETENTION CLEANUP IMPLEMENTED AND CI VERIFIED; SESSION DEVICE METADATA IMPLEMENTED; INITIAL QA FOUND TEST SECRET FIX; CI RE-RUN PENDING**
 
 ## Completed implementation
 - Registration, login, chat completion, conversation persistence/history, and account isolation.
@@ -45,7 +45,7 @@
 - Run #55 (`47799937127`) on that implementation commit passed every step: Compose validation, API Gateway tests, workspace typecheck/build, Phase 1 E2E, and environment cleanup.
 
 ## Immediate next actions
-1. Run CI for the session device-metadata implementation and resolve any failures.
+1. Verify CI after configuring the test-only HMAC secret; initial Run #58 failed only because the unit-test process had no session metadata hash secret.
 2. Add browser UX tests for desktop/mobile, including session revoke flows.
 3. Add password recovery and email verification after abuse controls are stable.
 4. Complete production security/observability review.
