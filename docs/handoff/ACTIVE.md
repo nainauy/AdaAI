@@ -5,17 +5,19 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Active branch: `feature/phase1-foundation`
-- Latest commit: `5ec566b89a0a19b91d98324ef1f1f74f451cf443` — `fix(db): remove duplicate session metadata migration`
+- Latest verified implementation commit: `5ec566b89a0a19b91d98324ef1f1f74f451cf443` — duplicate migration cleanup
+- Latest CI: [PostgreSQL 17 integration + full Phase 1 validation — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47863288796)
 - Previous verified baseline: `d77549320ec0502642d6ee2d0576087b154d7968`
 - Previous CI: [Run #84 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47813894361)
 - Previous CI: [Run #91 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47836380220)
 - CI #93: PASSED (15 steps; unit tests, typecheck, build, E2E, desktop/mobile browser QA) for the unit-test-only change.
-- PostgreSQL 17 integration CI initially failed because two duplicate SQL migration files shared sequence numbers `002` and `005`, resulting in seven migrations instead of the intended five. Removed the redundant `002_auth_password.sql` and `005_session_device_metadata.sql`; retained the canonical `002_password_hash.sql` and `005_auth_session_metadata.sql`. Awaiting CI rerun for the cleanup commit; do not treat integration validation as passed until green.
+- PostgreSQL 17 integration validation is GREEN on CI Run #47863288796. Both fresh install and legacy `001_initial.sql` upgrade tests passed; the complete validation job also passed API unit tests, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright QA.
+- Duplicate migrations `002_auth_password.sql` and `005_session_device_metadata.sql` were removed; canonical migrations `002_password_hash.sql` and `005_auth_session_metadata.sql` remain.
 
 ## Current status
 
 - Foundation API/unit/E2E and expanded Desktop/Mobile Browser QA were green on CI #84 (13 validation steps).
-- Formal ordered migration runner and focused unit tests are committed. CI #93 passed all 15 steps for the unit-test-only change. The first PostgreSQL 17 integration run exposed duplicate migration filenames; redundant files have now been removed and the five canonical migrations remain.
+- Formal ordered migration runner, focused unit tests, and PostgreSQL 17 fresh/legacy integration tests are complete. CI Run #47863288796 passed all 19 validation steps, including typecheck, build, E2E, and desktop/mobile browser QA.
 - Migration runner uses a PostgreSQL session advisory lock, sorted numbered SQL files, one transaction per migration, a `schema_migrations` ledger, SHA-256 checksums, and rejects edits to already-applied migrations.
 - Added `002_password_hash.sql` and `005_auth_session_metadata.sql`; existing `001`, `003`, and `004` remain idempotent and are replay-safe for existing volumes.
 - API startup now delegates schema initialization to `migration-runner.ts`; API runtime image includes the SQL migration directory at `/app/migrations`.
@@ -37,16 +39,13 @@
 
 ## Immediate next actions
 
-1. Verify GitHub Actions for current branch head `5ec566b`. The PostgreSQL 17 integration run failed due to duplicate migration files; those redundant files were removed. Confirm the next run applies exactly five canonical migrations before proceeding.
-2. Integration tests cover a fresh schema (five canonical migrations, checksum ledger, tables/columns) and upgrade from the legacy `001_initial.sql` baseline while preserving an existing user. Legacy upgrade expects the runner to safely replay idempotent `001` and bootstrap its ledger entry.
-3. Fix any integration/typecheck/build/E2E/browser regression. Do not claim fresh/upgrade validation passed until the new workflow is green.
-4. Once migration runner is green on real PostgreSQL, proceed to email verification and password recovery using hashed, expiring, single-use tokens, rate limits, and an email-provider abstraction.
-5. Implement refresh-token rotation and reuse detection with lifecycle E2E tests.
-6. Add SSE streaming/cancellation, then complete production security, privacy, observability, backup/restore, and deployment-readiness review.
+1. Implement email verification and password recovery using hashed, expiring, single-use tokens, rate limits, and an email-provider abstraction; preserve non-enumerating responses and avoid exposing tokens in production logs.
+2. Implement refresh-token rotation and reuse detection with lifecycle E2E tests.
+3. Add SSE streaming/cancellation, then complete production security, privacy, observability, backup/restore, and deployment-readiness review.
 
 ## Known gaps / constraints
 
-- Email verification and password recovery are not implemented.
+- Email verification and password recovery are the next implementation scope; no email delivery provider is configured yet.
 - Refresh-token rotation/reuse detection is not implemented.
 - SSE streaming and cancellation are not implemented.
 - Production runtime/security/observability review remains.
