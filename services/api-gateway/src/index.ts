@@ -108,6 +108,7 @@ app.post<{Body:{token?:string}}>( "/v1/auth/email/verify", async (request, reply
     if (!userId) { await client.query("ROLLBACK"); return reply.code(400).send({ error: { message: "This verification link is invalid or has expired." } }); }
     const updated = await client.query("UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()), updated_at = now() WHERE id = $1 RETURNING id", [userId]);
     if (!updated.rowCount) { await client.query("ROLLBACK"); return reply.code(400).send({ error: { message: "This verification link is invalid or has expired." } }); }
+    await client.query("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [userId]);
     await client.query("COMMIT");
     return { ok: true, message: "Email address verified." };
   } catch (error) { await client.query("ROLLBACK"); request.log.error({ err: error }, "Email verification failed"); return reply.code(503).send({ error: { message: "Email verification is temporarily unavailable." } }); }
