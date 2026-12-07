@@ -156,7 +156,8 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   assert.ok(aIds.includes(chatAData.conversationId));
   assert.ok(!aIds.includes(chatBData.conversationId), "account A must not list account B conversations");
 
-  for (let attempt = 0; attempt < 10; attempt++) {
+  // One successful login for the second device already consumed one of the 10 account attempts.
+  for (let attempt = 0; attempt < 9; attempt++) {
     const failedLogin = await request("/api/v1/auth/login", undefined, {
       method: "POST",
       body: JSON.stringify({ email: aEmail, password: "incorrect-password" })
