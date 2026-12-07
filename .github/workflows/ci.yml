@@ -14,6 +14,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: pnpm install --no-frozen-lockfile
+      - name: Validate Docker Compose configuration
+        env:
+          JWT_SECRET: qa-only-secret-that-is-long-enough-for-compose-validation
+          POSTGRES_PASSWORD: qa-only-database-password
+        run: docker compose config -q
       - run: pnpm --filter @adaai/api-gateway test
       - run: pnpm typecheck
       - run: pnpm build
