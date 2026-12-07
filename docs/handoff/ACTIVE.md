@@ -2,11 +2,11 @@
 
 > Single source of truth for the next developer/IDE/AI. Read this file before changing code.
 
-- Updated: 2026-12-07 10:15 UTC
+- Updated: 2026-12-07 10:25 UTC
 - Repository: https://github.com/nainauy/AdaAI
 - Branch: `feature/phase1-foundation`
 - Latest commit: see current branch head.
-- Status: **SESSION MANAGEMENT API + WEB BFF IMPLEMENTED — FASTIFY AUTH HOOK TYPE FIX IN PROGRESS**
+- Status: **SESSION MANAGEMENT UI + API + WEB BFF IMPLEMENTED — CI VERIFICATION PENDING**
 
 ## Completed implementation
 - Phase 1 registration, login, chat, conversation persistence/history, and account isolation.
@@ -39,7 +39,7 @@
 6. Expand browser UX tests for desktop/mobile and complete production security/observability review.
 
 ## Known gaps
-- Session Management UI is not yet implemented.
+- Session list UI shows session IDs/timestamps; user-agent, IP address and friendly device fingerprint are not yet captured.
 - Refresh-token lifecycle and session/device metadata (user agent, IP, device label).
 - Scheduled session cleanup; current cleanup is opportunistic.
 - Password recovery and email verification.
