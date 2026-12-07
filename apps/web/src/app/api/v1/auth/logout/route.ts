@@ -1,10 +1,13 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { guardSameOrigin } from "@/lib/security/origin";
 
 export const runtime = "nodejs";
 const gateway = process.env.API_GATEWAY_INTERNAL_URL ?? "http://localhost:4000";
 
-export async function POST() {
+export async function POST(request: Request) {
+  const originError = guardSameOrigin(request);
+  if (originError) return originError;
   const token = (await cookies()).get("adaai_access_token")?.value;
   let status = 200;
   let body: { ok: boolean; error?: { message: string } } = { ok: true };
@@ -16,7 +19,6 @@ export async function POST() {
         headers: { authorization: `Bearer ${token}` },
         cache: "no-store"
       });
-      // An already expired/invalid token is effectively logged out.
       if (!upstream.ok && upstream.status !== 401) {
         status = 502;
         body = { ok: false, error: { message: "Could not revoke the server session. Please retry." } };

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
 const base = process.env.ADAAI_BASE_URL ?? "http://127.0.0.1:3000";
+const origin = new URL(base).origin;
 const healthUrl = process.env.ADAAI_API_HEALTH_URL ?? "http://127.0.0.1:4000/health";
 const email = suffix => `qa+${randomUUID()}-${suffix}@example.test`;
 
@@ -28,7 +29,7 @@ async function waitForApp() {
 
 async function register(address) {
   const response = await fetch(`${base}/api/v1/auth/register`, {
-    method: "POST", headers: { "content-type": "application/json" },
+    method: "POST", headers: { "content-type": "application/json", origin },
     body: JSON.stringify({ email: address, password: "QA-password-123!", displayName: "QA User" })
   });
   const data = await response.json();
@@ -41,19 +42,26 @@ async function register(address) {
 async function request(path, cookie, options = {}) {
   return fetch(`${base}${path}`, {
     ...options,
-    headers: { ...(options.body ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}), ...options.headers }
+    headers: { origin, ...(options.body ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}), ...options.headers }
   });
 }
 
-test("Phase 1 account, chat persistence, and tenant-isolation E2E", { timeout: 240000 }, async () => {
+test("Phase 1 account, chat persistence, tenant isolation, and BFF origin protection E2E", { timeout: 240000 }, async () => {
   await waitForApp();
+
+  const blockedRegistration = await fetch(`${base}/api/v1/auth/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "https://attacker.example" },
+    body: JSON.stringify({ email: email("blocked"), password: "QA-password-123!", displayName: "Blocked" })
+  });
+  assert.equal(blockedRegistration.status, 403, "cross-origin registration must be rejected");
 
   const aEmail = email("a");
   const bEmail = email("b");
   const a = await register(aEmail);
 
   const duplicate = await fetch(`${base}/api/v1/auth/register`, {
-    method: "POST", headers: { "content-type": "application/json" },
+    method: "POST", headers: { "content-type": "application/json", origin },
     body: JSON.stringify({ email: aEmail, password: "QA-password-123!", displayName: "Duplicate" })
   });
   assert.equal(duplicate.status, 409, "duplicate email must be rejected");
@@ -64,6 +72,13 @@ test("Phase 1 account, chat persistence, and tenant-isolation E2E", { timeout: 2
 
   const unauthenticated = await request("/api/v1/conversations");
   assert.equal(unauthenticated.status, 401);
+
+  const blockedChat = await request("/api/v1/chat/completions", a.cookie, {
+    method: "POST",
+    headers: { origin: "https://attacker.example" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "cross-origin attempt" }] })
+  });
+  assert.equal(blockedChat.status, 403, "cross-origin cookie-authenticated chat must be rejected");
 
   const chatA = await request("/api/v1/chat/completions", a.cookie, {
     method: "POST",
@@ -110,5 +125,5 @@ test("Phase 1 account, chat persistence, and tenant-isolation E2E", { timeout: 2
   const afterLogout = await request("/api/v1/conversations", a.cookie);
   assert.equal(afterLogout.status, 401, "cleared browser session must no longer authenticate");
 
-  console.log("PASS: registration, duplicate rejection, authentication, mock chat, persistence, history, cross-account isolation, logout");
+  console.log("PASS: registration, duplicate rejection, authentication, origin protection, mock chat, persistence, history, cross-account isolation, logout");
 });

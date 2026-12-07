@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
+import { guardSameOrigin } from "@/lib/security/origin";
 export const runtime = "nodejs";
 const gateway = process.env.API_GATEWAY_INTERNAL_URL ?? "http://localhost:4000";
 export async function POST(request: Request) {
+  const originError = guardSameOrigin(request);
+  if (originError) return originError;
   const body = await request.text();
   try {
     const upstream = await fetch(`${gateway}/v1/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body, cache: "no-store" });

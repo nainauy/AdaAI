@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { guardSameOrigin } from "@/lib/security/origin";
 export const runtime = "nodejs";
 async function proxy(request: Request, method: "GET" | "POST") {
   const token = (await cookies()).get("adaai_access_token")?.value;
@@ -10,4 +11,8 @@ async function proxy(request: Request, method: "GET" | "POST") {
   } catch { return NextResponse.json({ error: { message: "AdaAI services are temporarily unavailable." } }, { status: 502 }); }
 }
 export async function GET(request: Request) { return proxy(request, "GET"); }
-export async function POST(request: Request) { return proxy(request, "POST"); }
+export async function POST(request: Request) {
+  const originError = guardSameOrigin(request);
+  if (originError) return originError;
+  return proxy(request, "POST");
+}
