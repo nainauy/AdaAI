@@ -46,20 +46,20 @@ test("authentication rejects a missing bearer token", async () => {
 
 test("authentication rejects an empty bearer token", async () => {
   const { request, reply } = harness("Bearer ");
-  await authenticate(request, reply, async () => true);
+  await authenticateWithSessionLookup(request, reply, async () => true);
   assert.equal((reply as typeof reply & { statusCode: number }).statusCode, 401);
 });
 
 test("authentication rejects malformed JWTs", async () => {
   const { request, reply } = harness("Bearer not.a.jwt");
-  await authenticate(request, reply, async () => true);
+  await authenticateWithSessionLookup(request, reply, async () => true);
   assert.equal((reply as typeof reply & { statusCode: number }).statusCode, 401);
 });
 
 test("authentication rejects expired JWTs", async () => {
   const expired = await token({ expiresAt: Math.floor(Date.now() / 1000) - 60 });
   const { request, reply } = harness(`Bearer ${expired}`);
-  await authenticate(request, reply, async () => true);
+  await authenticateWithSessionLookup(request, reply, async () => true);
   assert.equal((reply as typeof reply & { statusCode: number }).statusCode, 401);
 });
 
@@ -71,7 +71,7 @@ test("authentication rejects tokens without a session identifier", async () => {
     .setExpirationTime("5m")
     .sign(secret);
   const { request, reply } = harness(`Bearer ${missingJti}`);
-  await authenticate(request, reply, async () => true);
+  await authenticateWithSessionLookup(request, reply, async () => true);
   assert.equal((reply as typeof reply & { statusCode: number }).statusCode, 401);
 });
 

@@ -2,11 +2,11 @@
 
 > Single source of truth for the next developer/IDE/AI. Read this file before changing code.
 
-- Updated: 2026-12-07 10:25 UTC
+- Updated: 2026-12-07 10:35 UTC
 - Repository: https://github.com/nainauy/AdaAI
 - Branch: `feature/phase1-foundation`
 - Latest commit: see current branch head.
-- Status: **SESSION MANAGEMENT UI + API + WEB BFF IMPLEMENTED — CI VERIFICATION PENDING**
+- Status: **SESSION MANAGEMENT UI + API + WEB BFF IMPLEMENTED — AUTH TEST REFERENCE FIX IN PROGRESS**
 
 ## Completed implementation
 - Phase 1 registration, login, chat, conversation persistence/history, and account isolation.
@@ -70,4 +70,4 @@ Relevant files:
 - `.github/workflows/ci.yml`
 
 ## Handoff instruction
-Read this file first. Verify latest CI before continuing. A type error exposed the test injection callback as a Fastify hook argument; the production authenticate hook now has exactly two arguments, while tests call a separate authenticateWithSessionLookup helper. Next add the Session Management UI and abuse protections. Do not merge or deploy without explicit instruction.
+Read this file first. Verify latest CI before continuing. CI exposed a test-only stale function reference after splitting the production Fastify hook from the injectable test helper; all auth edge-case tests now call authenticateWithSessionLookup. Next add the Session Management UI and abuse protections. Do not merge or deploy without explicit instruction.
