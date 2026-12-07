@@ -2,7 +2,7 @@
 
 > Single source of truth for the next developer/IDE/AI. Read this file before changing code.
 
-- Updated: 2026-12-07 09:25 UTC
+- Updated: 2026-12-07 09:55 UTC
 - Repository: https://github.com/nainauy/AdaAI
 - Branch: `feature/phase1-foundation`
 - Latest implementation commits:
@@ -13,7 +13,7 @@
   - `3081c110d10ee2ff1c8ae3e82249eecb5206d04d` — SQL schema migration
   - `e3d14fb86a555a85e12e6ac0e666b27151fa7949` — API logout revocation endpoint
   - `ac40ea915c6ef6a174e5a453cb150147f40542f3` — Web logout forwards token to API
-- Status: **IN PROGRESS — server-side session revocation implemented; awaiting CI verification**
+- Status: **PHASE 1 E2E + SERVER-SIDE LOGOUT VERIFIED — continue with security hardening**
 
 ## Current work item
 Complete Phase 1 E2E and validate server-side logout/session revocation.
@@ -32,23 +32,23 @@ Complete Phase 1 E2E and validate server-side logout/session revocation.
 - Web logout proxy forwards the HttpOnly cookie token to API logout, then clears the cookie.
 
 ## Verified CI evidence
-Run `47782772632`: https://github.com/nainauy/AdaAI/actions/runs/47782772632
+Latest verified run: `47783322460` — https://github.com/nainauy/AdaAI/actions/runs/47783322460
 - Compose config: passed
 - API unit tests: passed
-- Typecheck: passed
+- TypeScript typecheck: passed
 - Production build: passed
 - Docker environment startup: passed
-- E2E progressed through registration, duplicate rejection, authentication, mock chat, persistence, account isolation and logout cookie clearing.
-- E2E then correctly exposed the pre-existing server-side logout defect: after logout, reuse of the old cookie still returned HTTP 200 instead of 401.
-- This failure is the regression that the new server-side session implementation is intended to fix.
-- No CI run after the session-revocation implementation has been verified yet.
+- Phase 1 E2E: passed
+- Teardown: passed
+- The E2E suite confirmed registration, duplicate rejection, authenticated access, unauthenticated rejection, mocked AI response, conversation persistence/history, cross-account isolation, logout cookie clearing, and replay of the old session being rejected with HTTP 401.
+- This run is the verified evidence for the Web bind fix and server-side session revocation.
 
 ## Immediate next actions
-1. Inspect the CI run triggered by the latest session-revocation commits.
-2. Confirm schema creation succeeds on a clean PostgreSQL volume and session rows are inserted on registration/login.
-3. Confirm logout marks the session revoked and replaying the old token returns 401.
-4. If CI fails, inspect the exact test output and service logs, fix, commit, and update this file.
-5. If E2E passes, add direct tests for expired/revoked token behavior and review session cleanup/retention policy before proceeding to refresh tokens.
+1. Add focused API-level tests for missing, expired, malformed, and revoked tokens.
+2. Add session lifecycle controls: list active sessions, revoke one session, revoke all sessions, and define retention/cleanup for expired rows.
+3. Add rate limiting for registration/login and CSRF/Origin protections for cookie-authenticated browser routes.
+4. Add password recovery and email verification flows only after abuse controls are in place.
+5. Expand browser UX tests for desktop/mobile and complete production security/observability review.
 
 ## Known gaps
 - Refresh-token lifecycle and session listing/device management.
@@ -76,4 +76,4 @@ Relevant files:
 - `.github/workflows/ci.yml`
 
 ## Handoff instruction
-Start by checking CI for the latest branch head. Verify database migration, session insertion, auth middleware checks, and logout replay rejection. Do not claim the fix works until the E2E replay assertion passes. Keep this handoff current; do not merge or deploy.
+Start by checking the latest branch head and reading this file. The latest CI run is green and the Phase 1 logout replay assertion passes. Do not redo the completed E2E work. Continue with focused auth token edge-case tests, then session lifecycle APIs and abuse protections. Update this handoff after each milestone; do not merge or deploy.
