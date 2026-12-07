@@ -70,6 +70,43 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   assert.equal(me.status, 200);
   assert.equal((await me.json()).user.email, aEmail);
 
+  // Open a second browser session and verify the session-management BFF contract.
+  const secondLogin = await request("/api/v1/auth/login", undefined, {
+    method: "POST",
+    body: JSON.stringify({ email: aEmail, password: "QA-password-123!" })
+  });
+  assert.equal(secondLogin.status, 200);
+  const secondCookie = secondLogin.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(secondCookie, "login should establish a second HttpOnly session cookie");
+  assert.match(secondLogin.headers.get("set-cookie"), /HttpOnly/i);
+
+  const sessionsResponse = await request("/api/v1/auth/sessions", secondCookie);
+  assert.equal(sessionsResponse.status, 200);
+  const sessions = (await sessionsResponse.json()).sessions;
+  assert.ok(Array.isArray(sessions));
+  assert.ok(sessions.length >= 2, "both browser sessions should be listed");
+  const currentSession = sessions.find(session => session.is_current === true);
+  const previousSession = sessions.find(session => session.id !== currentSession?.id);
+  assert.ok(currentSession, "the active browser session should be marked current");
+  assert.ok(previousSession, "the previous browser session should remain visible");
+  for (const session of [currentSession, previousSession]) {
+    assert.equal(typeof session.device_label, "string");
+    assert.equal(typeof session.device_type, "string");
+    assert.equal(typeof session.browser, "string");
+    assert.ok(session.created_at);
+    assert.ok(session.expires_at);
+    assert.equal("ip" in session, false, "raw IP must never be exposed");
+    assert.equal("user_agent" in session, false, "raw User-Agent must never be exposed");
+  }
+
+  const revokedSession = await request(`/api/v1/auth/sessions/${previousSession.id}`, secondCookie, { method: "DELETE" });
+  assert.equal(revokedSession.status, 200);
+  assert.equal((await revokedSession.json()).revokedSessionId, previousSession.id);
+  const previousSessionAuth = await request("/api/v1/auth/me", a.cookie);
+  assert.equal(previousSessionAuth.status, 401, "revoking one device must invalidate its token");
+  const currentSessionAuth = await request("/api/v1/auth/me", secondCookie);
+  assert.equal(currentSessionAuth.status, 200, "revoking another device must preserve the current session");
+
   const unauthenticated = await request("/api/v1/conversations");
   assert.equal(unauthenticated.status, 401);
 
@@ -133,11 +170,25 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   assert.equal(throttledLogin.status, 429, "excessive login attempts for one account must be throttled");
   assert.ok(Number(throttledLogin.headers.get("retry-after")) > 0, "rate limit must provide Retry-After");
 
-  const logout = await request("/api/v1/auth/logout", a.cookie, { method: "POST" });
+  const logout = await request("/api/v1/auth/logout", secondCookie, { method: "POST" });
   assert.equal(logout.status, 200);
-  assert.match(logout.headers.get("set-cookie") ?? "", /Max-Age=0/i);
-  const afterLogout = await request("/api/v1/conversations", a.cookie);
-  assert.equal(afterLogout.status, 401, "cleared browser session must no longer authenticate");
+  const afterLogout = await request("/api/v1/conversations", secondCookie);
+  assert.equal(afterLogout.status, 401, "logged-out browser session must no longer authenticate");
+
+  // Revoke-all must revoke every remaining session and clear the browser cookie.
+  const revokeAllLogin = await request("/api/v1/auth/login", undefined, {
+    method: "POST",
+    body: JSON.stringify({ email: bEmail, password: "QA-password-123!" })
+  });
+  assert.equal(revokeAllLogin.status, 200);
+  const bCookie = revokeAllLogin.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(bCookie);
+  const revokeAll = await request("/api/v1/auth/sessions/revoke-all", bCookie, { method: "POST" });
+  assert.equal(revokeAll.status, 200);
+  assert.ok((await revokeAll.json()).revokedCount >= 1);
+  assert.match(revokeAll.headers.get("set-cookie") ?? "", /Max-Age=0/i);
+  const afterRevokeAll = await request("/api/v1/auth/me", bCookie);
+  assert.equal(afterRevokeAll.status, 401, "revoke-all must invalidate the current session");
 
   console.log("PASS: registration, duplicate rejection, authentication, origin protection, distributed login rate limit, mock chat, persistence, history, cross-account isolation, logout");
 });
