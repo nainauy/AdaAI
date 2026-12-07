@@ -5,11 +5,10 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Branch: `feature/phase1-foundation`
-- Latest implementation commit: `680866a36d09b309b775bf9881768f6995509ad7` (E2E uses the still-active second-device cookie after revoking the original session)
-- Latest fully green CI: [Run #59 — passed](https://github.com/nainauy/AdaAI/actions/runs/47802379424)
-- Run #63 on `3bf20f5` failed in the new session metadata assertion: Node's User-Agent was not recognized, so the API correctly returned `browser: null`; the test incorrectly required a string. Updated the contract assertion in `76f3d0e`; CI for this fix is pending.
-- Recent failed security runs: [Run #50](https://github.com/nainauy/AdaAI/actions/runs/47795979161), [Run #51](https://github.com/nainauy/AdaAI/actions/runs/47796115496), [Run #52](https://github.com/nainauy/AdaAI/actions/runs/47797523345)
-- Status: **FOUNDATION BASELINE GREEN (RUN #59); ORIGIN GUARD FIXED; DISTRIBUTED AUTH RATE LIMIT IMPLEMENTED; RETRY-AFTER BFF HEADER FIX VERIFIED; RETENTION CLEANUP IMPLEMENTED; SESSION DEVICE METADATA IMPLEMENTED; SESSION LIFECYCLE E2E ADDED; RATE-LIMIT TEST ACCOUNTING CORRECTED; NULLABLE BROWSER ASSERTION FIXED IN `76f3d0e`; POST-REVOCATION E2E COOKIE FIXED IN `680866a`; CI VERIFICATION PENDING**
+- Latest verified session-lifecycle implementation: `680866a36d09b309b775bf9881768f6995509ad7`.
+- Session lifecycle CI verification: [Run #67 — passed](https://github.com/nainauy/AdaAI/actions/runs/47805729563); handoff-only follow-up: [Run #68 — passed](https://github.com/nainauy/AdaAI/actions/runs/47805749304).
+- Latest work in progress adds Playwright browser UX coverage on desktop and mobile; commits: `37dbc9b` (pinned Playwright dependency), `4d65fb1` (Playwright config), `87a087b` (session-management browser tests), `e558d4f` (CI browser-test stage), and `.gitignore` update. The browser suite has not yet been verified by CI.
+- Status: **FOUNDATION API/UNIT/E2E BASELINE GREEN; SESSION LIFECYCLE VERIFIED; DESKTOP/MOBILE BROWSER UX AUTOMATION ADDED — CI VERIFICATION PENDING; PASSWORD RECOVERY, EMAIL VERIFICATION, AND PRODUCTION SECURITY REVIEW REMAIN OPEN**
 
 ## Completed implementation
 - Registration, login, chat completion, conversation persistence/history, and account isolation.
@@ -46,9 +45,9 @@
 - Run #55 (`47799937127`) on that implementation commit passed every step: Compose validation, API Gateway tests, workspace typecheck/build, Phase 1 E2E, and environment cleanup.
 
 ## Immediate next actions
-1. Verify GitHub Actions for latest commit `680866a36d09b309b775bf9881768f6995509ad7`; do not mark session lifecycle E2E as passed until CI reports success.
-2. Review/fix any E2E failures from session lifecycle and rate-limit scenarios, then rerun CI.
-3. Add real browser UX coverage for desktop/mobile session management (the current Node E2E tests exercise the Web BFF/API contract, not rendered browser interactions).
+1. Verify the new Playwright CI stage on the latest branch head; inspect logs and fix any selector, browser-install, or runtime failures before marking browser UX QA passed.
+2. Confirm both desktop flows (two sessions, revoke other device, current session remains signed in) and mobile layout (session dialog visible without horizontal overflow).
+3. Extend browser coverage to sign-out-all and authentication error states after the initial suite is green.
 4. Add password recovery and email verification after abuse controls are stable.
 5. Complete production security/observability review.
 
@@ -60,7 +59,9 @@
 - Refresh-token lifecycle is not implemented.
 - Session cleanup currently occurs opportunistically when sessions are listed.
 - Password recovery and email verification are not implemented.
-- Browser UX tests and production runtime/security/observability review remain.
+- Browser UX automation now exists in `tests/browser/session-management.spec.ts` using pinned `@playwright/test` 1.56.1. CI installs Chromium and runs the suite against the isolated QA Compose environment after API E2E. This new stage is pending its first CI result.
+- Browser UX tests are not considered passed until GitHub Actions reports the Playwright step successful.
+- Production runtime/security/observability review remains.
 - GitHub Runner / Cloudflare Runner integration is deferred; continue using GitHub Actions hosted CI.
 - Do not merge to main or deploy production without explicit instruction.
 
@@ -93,6 +94,8 @@ git log -8 --oneline
 - `apps/web/src/app/api/v1/chat/completions/route.ts`
 - `apps/web/src/app/api/v1/conversations/route.ts`
 - `tests/e2e/phase1.test.mjs`
+- `tests/browser/session-management.spec.ts`
+- `playwright.config.ts`
 - `.github/workflows/ci.yml`
 
 ## Handoff instruction
