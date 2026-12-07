@@ -72,7 +72,7 @@ async function deliverActionEmail(to: string, purpose: "verify_email" | "passwor
   const url = actionUrl(verify ? "verify-email" : "reset-password", token);
   const subject = verify ? "Verify your AdaAI email" : "Reset your AdaAI password";
   const action = verify ? "Verify email" : "Reset password";
-  const text = \`Use this one-time link to \${verify ? "verify your email address" : "reset your password"}: \${url}\n\nThis link expires in 30 minutes. If you did not request this, you can ignore this email.\`;
+  const text = "Use this one-time link to " + (verify ? "verify your email address" : "reset your password") + ": " + url + "\n\nThis link expires in 30 minutes. If you did not request this, you can ignore this email.";
   const html = `<p>Use the link below to ${verify ? "verify your AdaAI email address" : "reset your AdaAI password"}.</p><p><a href="${url}">${action}</a></p><p>This one-time link expires in 30 minutes. If you did not request this, you can ignore this email.</p>`;
   await createEmailSenderFromEnvironment()({ to, subject, html, text });
 }
