@@ -12,7 +12,7 @@
 - [x] Conversation history and reload from PostgreSQL
 - [x] Authenticated chat with automatic user/assistant message persistence
 - [x] API unit tests, Phase 1 E2E, and expanded desktop/mobile Playwright browser QA (CI Run #84 green)
-- [ ] Formal ordered migration runner with migration-version tracking for existing volumes
+- [x] Formal ordered migration runner with migration-version tracking, SHA-256 checksum enforcement, and focused unit tests (runtime fresh/upgrade validation pending)
 - [x] Registration/login abuse controls and distributed rate limiting
 - [ ] Email verification and password recovery
 - [x] Server-side session lifecycle, single-session revoke, revoke-all, and session management UI
