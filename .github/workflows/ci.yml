@@ -10,15 +10,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with: { version: 10.24.0 }
+        with:
+          version: 10.24.0
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with:
+          node-version: 22
       - run: pnpm install --no-frozen-lockfile
       - name: Validate Docker Compose configuration
         env:
           JWT_SECRET: qa-only-secret-that-is-long-enough-for-compose-validation
           POSTGRES_PASSWORD: qa-only-database-password
-        run: docker compose config -q
+        run: docker compose -f docker-compose.yml -f docker-compose.qa.yml config -q
       - run: pnpm --filter @adaai/api-gateway test
       - run: pnpm typecheck
       - run: pnpm build
+      - name: Start isolated E2E environment
+        env:
+          JWT_SECRET: qa-only-secret-that-is-long-enough-for-compose-validation
+          POSTGRES_PASSWORD: qa-only-database-password
+        run: docker compose -f docker-compose.yml -f docker-compose.qa.yml up --build -d
+      - name: Run Phase 1 end-to-end tests
+        env:
+          ADAAI_BASE_URL: http://127.0.0.1:3000
+          ADAAI_API_HEALTH_URL: http://127.0.0.1:4000/health
+        run: node --test tests/e2e/phase1.test.mjs
+      - name: Collect container logs on failure
+        if: failure()
+        env:
+          JWT_SECRET: qa-only-secret-that-is-long-enough-for-compose-validation
+          POSTGRES_PASSWORD: qa-only-database-password
+        run: docker compose -f docker-compose.yml -f docker-compose.qa.yml logs --no-color
+      - name: Stop isolated E2E environment
+        if: always()
+        env:
+          JWT_SECRET: qa-only-secret-that-is-long-enough-for-compose-validation
+          POSTGRES_PASSWORD: qa-only-database-password
+        run: docker compose -f docker-compose.yml -f docker-compose.qa.yml down -v
