@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
 const base = process.env.ADAAI_BASE_URL ?? "http://127.0.0.1:3000";
+const healthUrl = process.env.ADAAI_API_HEALTH_URL ?? "http://127.0.0.1:4000/health";
 const email = suffix => `qa+${randomUUID()}-${suffix}@example.test`;
 async function waitForApp() {
   let last;
   for (let i = 0; i < 60; i++) {
     try {
-      const response = await fetch(`${base}/api/v1/auth/me`, { signal: AbortSignal.timeout(2000) });
-      if (response.status === 401 || response.ok) return;
-      last = new Error(`App returned HTTP ${response.status}`);
+      const response = await fetch(healthUrl, { signal: AbortSignal.timeout(2000) });
+      if (response.ok) return;
+      last = new Error(`API health returned HTTP ${response.status}`);
     } catch (error) { last = error; }
     await new Promise(resolve => setTimeout(resolve, 2000));
   }
