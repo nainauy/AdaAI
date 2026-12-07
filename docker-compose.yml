@@ -2,7 +2,7 @@ services:
   web:
     build: { context: ., dockerfile: apps/web/Dockerfile }
     ports: ["3000:3000"]
-    environment: { NEXT_PUBLIC_API_URL: http://localhost:4000 }
+    environment: { API_GATEWAY_INTERNAL_URL: http://api-gateway:4000 }
     depends_on: [api-gateway]
   api-gateway:
     build: { context: ., dockerfile: services/api-gateway/Dockerfile }
@@ -12,8 +12,11 @@ services:
   model-gateway:
     build: { context: ., dockerfile: services/model-gateway/Dockerfile }
     ports: ["4100:4100"]
-    env_file: [.env]
-    environment: { MODEL_GATEWAY_PORT: 4100 }
+    environment:
+      MODEL_GATEWAY_PORT: 4100
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
   postgres:
     image: postgres:17-alpine
     environment: { POSTGRES_USER: adaai, POSTGRES_PASSWORD: adaai_dev_only, POSTGRES_DB: adaai }
