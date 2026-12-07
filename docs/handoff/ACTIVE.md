@@ -6,9 +6,9 @@
 - Repository: https://github.com/nainauy/AdaAI
 - Active branch: `feature/phase1-foundation`
 - Latest implementation commit: `967af35d2f92546b1c3277f6d2486a443be7c67c` — corrected expired-token integration fixture to preserve the schema invariant `expires_at > created_at`; based on `a40b7ee835fca47bcf961f9df10d77b2b45d6346`
-- Latest verified CI before current changes: [Run #116 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47868250067), validating commit `3b5da435754cad0014e4538838d75cbe17a3086c` (API unit/PostgreSQL migration integration, typecheck, build, Phase 1 E2E, desktop/mobile Playwright)
+- Latest verified CI: [Run #124 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47876909695), validating commit `967af35d2f92546b1c3277f6d2486a443be7c67c` (Docker Compose, API unit + PostgreSQL integration, typecheck, build, Phase 1 E2E, desktop/mobile Playwright)
 - [Run #120 — FAILED](https://github.com/nainauy/AdaAI/actions/runs/47871637701) on commit `afa11eb30b580db402ab36be9de1e1138fefd1db`: API tests, PostgreSQL migration integration, typecheck, build and Phase 1 E2E passed; Playwright failed because `getByRole('alert')` matched two alerts on the reset-password page. Locator has been narrowed in commit `8294eb680a5658a3c96db6890edeed52b18e670a`.
-- CI Run #122 for `a40b7ee835fca47bcf961f9df10d77b2b45d6346` FAILED in API integration test #13: test fixture moved `expires_at` before `created_at`, violating the database check constraint. The four token lifecycle tests otherwise passed except the expired-token fixture. Fixed in `967af35d2f92546b1c3277f6d2486a443be7c67c`; CI for this fix is pending. Do not mark it green until a workflow result is available. Earlier migration baseline: [PostgreSQL 17 integration + full Phase 1 validation — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47863288796)
+- CI Run #122 for `a40b7ee835fca47bcf961f9df10d77b2b45d6346` failed in expired-token fixture test #13 because `expires_at` was moved before `created_at`. Fixed in `967af35d2f92546b1c3277f6d2486a443be7c67c`. CI Run #124 passed all validation steps for the fix. Earlier migration baseline: [PostgreSQL 17 integration + full Phase 1 validation — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47863288796)
 - Previous verified baseline: `d77549320ec0502642d6ee2d0576087b154d7968`
 - Previous CI: [Run #84 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47813894361)
 - Previous CI: [Run #91 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47836380220)
@@ -42,16 +42,16 @@
 
 ## Immediate next actions
 
-1. Verify CI for latest commit `967af35d2f92546b1c3277f6d2486a443be7c67c`; the expired-token fixture now backdates both `created_at` and `expires_at` while keeping `expires_at > created_at`.
-2. Review CI and address any remaining test failures; confirm the Playwright reset-password alert locator fix.
-3. Add API-level integration tests for verification/reset endpoints, email delivery failure behavior, registration/resend flows, and whether login should require `email_verified_at`.
+1. CI #124 is green for `967af35d2f92546b1c3277f6d2486a443be7c67c`; API/PostgreSQL tests, typecheck, build, E2E, desktop and mobile Playwright all passed.
+2. Add API-level integration tests for verification/reset endpoints, email delivery failure behavior, registration/resend flows, and whether login should require `email_verified_at`.
+3. Decide product policy for unverified-email login. Keep current behavior unchanged until explicitly approved; add tests for the chosen policy.
 4. Implement refresh-token rotation and reuse detection with lifecycle E2E tests.
 5. Add SSE streaming/cancellation, then complete production security, privacy, observability, backup/restore, and deployment-readiness review.
 
 ## Known gaps / constraints
 
 - Email verification and password recovery API/BFF/UI are implemented. CI Run #116 passed for the implementation commit; Run #120 failed only in Playwright due to a duplicate-alert locator, now corrected. Latest lifecycle-test commit CI is pending verification. Resend requires `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `APP_BASE_URL`; no provider credentials are configured or committed. Login is not yet gated on `email_verified_at`; decide and test enforcement before production.
-- PostgreSQL email token lifecycle integration coverage has been added. Run #122 exposed a fixture-only check-constraint failure; the fixture was corrected in `967af35d2f92546b1c3277f6d2486a443be7c67c` and awaits CI confirmation.
+- PostgreSQL email token lifecycle integration coverage is green on CI #124. Coverage includes hash-only storage, one-time consumption, purpose scoping, expiry/malformed rejection, replacement invalidation, and concurrent consumption with exactly one winner.
 - Refresh-token rotation/reuse detection is not implemented.
 - SSE streaming and cancellation are not implemented.
 - Production runtime/security/observability review remains.
