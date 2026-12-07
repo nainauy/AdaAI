@@ -5,6 +5,8 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Branch: `feature/phase1-foundation`
+- CI Run #75: Ubuntu 24.04 resolved Chromium installation. API/unit/typecheck/build/Phase 1 E2E passed; desktop browser test failed because its Playwright locator incorrectly scoped the Sign out button to the dialog instead of each session row. Mobile browser test passed.
+- Test correction committed as `4e1ed72e7bb635a807f297b3c6e13dfcdbba565d`: use `.session-item:has(.session-actions button)` to locate the non-current session row. This changes the test selector only; no product behavior was changed. Await CI verification.
 - Latest CI fix: `5f5c1998a958c90ee61d77dd7f8efd64093a68ac` pins GitHub Actions to `ubuntu-24.04` because the prior `ubuntu-latest` resolved to Ubuntu 26.04, unsupported by Playwright 1.56.1 Chromium.
 - CI Run #72: Docker Compose, API unit tests, typecheck, build, and Phase 1 E2E all passed; Playwright installation failed before browser tests with `Playwright does not support chromium on ubuntu26.04-x64`. The runner pin is committed; verify the next CI run before considering browser QA passed.
 - Latest verified session-lifecycle implementation: `680866a36d09b309b775bf9881768f6995509ad7`.
