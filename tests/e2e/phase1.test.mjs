@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 
 const base = process.env.ADAAI_BASE_URL ?? "http://127.0.0.1:3000";
 const origin = new URL(base).origin;
@@ -27,6 +28,15 @@ async function waitForApp() {
   await waitForEndpoint("Web application", base);
 }
 
+function markEmailVerifiedForE2E(address) {
+  const escaped = address.replace(/'/g, "''");
+  execFileSync("docker", [
+    "compose", "-f", "docker-compose.yml", "-f", "docker-compose.qa.yml",
+    "exec", "-T", "postgres", "psql", "-U", "adaai", "-d", "adaai",
+    "-v", "ON_ERROR_STOP=1", "-c",
+    `UPDATE users SET email_verified_at=now() WHERE lower(email)=lower('${escaped}')`
+  ], { stdio: "pipe" });
+}
 async function register(address) {
   const response = await fetch(`${base}/api/v1/auth/register`, {
     method: "POST", headers: { "content-type": "application/json", origin },
@@ -34,9 +44,25 @@ async function register(address) {
   });
   const data = await response.json();
   assert.equal(response.status, 201, JSON.stringify(data));
-  const cookie = response.headers.get("set-cookie")?.split(";")[0];
-  assert.ok(cookie, "registration should establish a session cookie");
-  assert.match(response.headers.get("set-cookie"), /HttpOnly/i);
+  assert.equal(data.emailVerificationPending, true);
+  assert.equal(response.headers.get("set-cookie"), null, "registration must not establish an authenticated session");
+
+  const blockedLogin = await request("/api/v1/auth/login", undefined, {
+    method: "POST", body: JSON.stringify({ email: address, password: "QA-password-123!" })
+  });
+  assert.equal(blockedLogin.status, 403, "unverified accounts must not sign in");
+  assert.equal((await blockedLogin.json()).error.code, "EMAIL_VERIFICATION_REQUIRED");
+  assert.equal(blockedLogin.headers.get("set-cookie"), null, "unverified login must not issue a session cookie");
+
+  // The isolated QA database marks the account verified to continue downstream authenticated E2E coverage.
+  markEmailVerifiedForE2E(address);
+  const verifiedLogin = await request("/api/v1/auth/login", undefined, {
+    method: "POST", body: JSON.stringify({ email: address, password: "QA-password-123!" })
+  });
+  assert.equal(verifiedLogin.status, 200);
+  const cookie = verifiedLogin.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(cookie, "verified login should establish a session cookie");
+  assert.match(verifiedLogin.headers.get("set-cookie"), /HttpOnly/i);
   return { cookie, user: data.user };
 }
 async function request(path, cookie, options = {}) {
