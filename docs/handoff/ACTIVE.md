@@ -5,6 +5,8 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Branch: `feature/phase1-foundation`
+- Latest CI fix: `5f5c1998a958c90ee61d77dd7f8efd64093a68ac` pins GitHub Actions to `ubuntu-24.04` because the prior `ubuntu-latest` resolved to Ubuntu 26.04, unsupported by Playwright 1.56.1 Chromium.
+- CI Run #72: Docker Compose, API unit tests, typecheck, build, and Phase 1 E2E all passed; Playwright installation failed before browser tests with `Playwright does not support chromium on ubuntu26.04-x64`. The runner pin is committed; verify the next CI run before considering browser QA passed.
 - Latest verified session-lifecycle implementation: `680866a36d09b309b775bf9881768f6995509ad7`.
 - Session lifecycle CI verification: [Run #67 — passed](https://github.com/nainauy/AdaAI/actions/runs/47805729563); handoff-only follow-up: [Run #68 — passed](https://github.com/nainauy/AdaAI/actions/runs/47805749304).
 - Latest work in progress adds Playwright browser UX coverage on desktop and mobile; commits: `37dbc9b` (pinned Playwright dependency), `4d65fb1` (Playwright config), `87a087b` (session-management browser tests), `e558d4f` (CI browser-test stage), and `.gitignore` update. The browser suite has not yet been verified by CI.
