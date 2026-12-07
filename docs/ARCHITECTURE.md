@@ -1,69 +1,56 @@
-# AdaAI — Phase 1 Architecture Baseline
+# AdaAI — Phase 1 Architecture
 
-## Selected technical direction
+## Technical direction
+- Frontend: Next.js 15, React 19, TypeScript.
+- Services: Node.js 22, Fastify, TypeScript, pnpm workspace.
+- Data: PostgreSQL system of record; Redis reserved for cache/session/rate-limit workloads.
+- Deployment: Docker Compose locally and portable cloud containers.
+- AI: provider-neutral Model Gateway with an OpenAI-compatible adapter.
 
-- **Frontend:** Next.js 15, React 19, TypeScript
-- **Service runtime:** Node.js 22 + Fastify + TypeScript
-- **Repository:** pnpm monorepo; independently built service packages
-- **Data:** PostgreSQL as system of record; Redis for cache/session/rate-limit workloads
-- **Deployment:** Docker images and Docker Compose locally; portable to cloud container platforms
-- **AI:** provider-neutral Model Gateway, beginning with an OpenAI-compatible Chat Completions adapter
-
-## Current deployed process boundaries
-
+## Runtime boundaries
 ```mermaid
 flowchart LR
-  B[Browser] --> WEB[Next.js Web]
-  WEB -->|same-origin API proxy| API[API Gateway]
-  API --> MG[Model Gateway]
-  MG --> LLM[External LLM Provider]
-  API -. future .-> DB[(PostgreSQL)]
-  API -. future .-> REDIS[(Redis)]
+ B[Browser] --> WEB[Next.js Web]
+ WEB -->|same-origin proxy| API[API Gateway]
+ API -->|auth and conversation APIs| PG[(PostgreSQL)]
+ API --> MG[Model Gateway]
+ MG --> LLM[External LLM Provider]
+ API -. future cache .-> REDIS[(Redis)]
 ```
 
-The web, API Gateway and Model Gateway are separate deployable processes. Identity and conversation management are domain boundaries planned for subsequent implementation; they are not represented as completed services yet. PostgreSQL and Redis are provisioned in Compose, while application persistence and cache integration remain pending.
+Web, API Gateway and Model Gateway are separately deployable processes. Identity and conversation domains are implemented as modules/routes in the API Gateway for now, avoiding premature microservice proliferation; they can be extracted when scale or team ownership requires it.
 
-## Service responsibilities
+## Implemented capabilities
+- API Gateway validates chat payloads and routes model requests.
+- Model Gateway owns provider credentials.
+- Email/password registration and login use bcrypt password hashing and signed HS256 JWT access tokens.
+- Conversation create/list and message create/list APIs persist to PostgreSQL.
+- Conversation reads/writes are scoped by authenticated user ID; foreign or unknown IDs return 404.
+- PostgreSQL schema is initialized by the official image init mechanism on fresh Compose volumes.
+- Health endpoint verifies PostgreSQL connectivity.
 
-| Component | Current responsibility | Next increment |
-|---|---|---|
-| Web | Responsive chat UI and server-side same-origin API proxy | Authentication, history, streaming UX |
-| API Gateway | Request validation, payload limits, upstream routing and timeout handling | Identity/authorization, quotas, persistence orchestration |
-| Model Gateway | Provider credentials, normalized upstream call, provider error forwarding | Provider registry, streaming, usage normalization, retries policy |
-| PostgreSQL | Local database runtime and initial schema | Migration runner, repositories, conversation persistence |
-| Redis | Local cache runtime | Rate limits, session/cache policy |
+## API surface
+| Method | Endpoint | Auth | Purpose |
+|---|---|---|---|
+| POST | /v1/auth/register | No | Create account |
+| POST | /v1/auth/login | No | Issue access token |
+| GET | /v1/auth/me | Bearer | Current user |
+| POST | /v1/conversations | Bearer | Create conversation |
+| GET | /v1/conversations | Bearer | List own conversations |
+| GET | /v1/conversations/:id/messages | Bearer | Read own messages |
+| POST | /v1/conversations/:id/messages | Bearer | Append own message |
+| POST | /v1/chat/completions | MVP: no | Model completion |
+| GET | /health | No | API and DB health |
 
-## Initial data model
+All database queries use parameters. Passwords are never returned. Passwords must be 12–128 characters; JWT secret must be at least 32 characters.
 
-- **users:** id, email/provider_subject, display_name, created_at, updated_at
-- **conversations:** id, user_id, title, created_at, updated_at, archived_at
-- **messages:** id, conversation_id, role, content, provider, model, token_usage, created_at
-- **user_preferences:** user_id, locale, theme, default_model, updated_at
+## Database
+- 001_initial.sql: users, conversations, messages, preferences.
+- 002_auth_password.sql: password hash and case-insensitive email uniqueness.
+- Compose mounts schema files into /docker-entrypoint-initdb.d; this runs only for a new data volume. Existing volumes need controlled migration application.
 
-Schema baseline: `database/schema/001_initial.sql`. Apply through a reviewed migration process before using in shared environments.
+## Security limitations before public production
+This is a functional foundation, not a production identity system. Add email verification, password reset, login/register rate limits, refresh-token rotation/revocation, CSRF strategy for browser token storage, abuse controls, audit events, secret management, TLS, backups and retention/deletion workflows. Chat completion remains unauthenticated for compatibility with the existing UI; protect it before public exposure. Compose has a local-only JWT fallback; override it in every shared environment.
 
-## API contract
-
-- `GET /health` — service health on each backend process.
-- `POST /api/v1/chat/completions` — same-origin web proxy.
-- `POST /v1/chat/completions` — API Gateway chat endpoint.
-- `POST /internal/chat/completions` — private Model Gateway endpoint; do not expose publicly in production.
-
-Conversation APIs, user preferences and authentication endpoints are future work.
-
-## Security and reliability baseline
-
-- Provider credentials are only read by Model Gateway; never expose them to the browser.
-- Validate roles and message sizes at the API Gateway.
-- Apply request timeouts and normalized service-unavailable errors.
-- Keep the Model Gateway internal to the deployment network in production.
-- Add authentication, ownership checks, rate limits, abuse controls and audit policy before public production launch.
-- Avoid logging message bodies or secrets; define retention and deletion behavior.
-
-## Deployment posture
-
-Dockerfiles exist for the web app and both backend services. Compose provisions the three application processes plus PostgreSQL and Redis. The same service images can be deployed to a cloud container runtime; production secrets, TLS, network policy, health-based orchestration, backups, observability and scaling policies must be configured per environment.
-
-## Deferred decisions
-
-Identity vendor, ORM/migration runner, streaming transport, provider expansion, billing provider, data residency and production hosting platform remain open for a later technical decision record.
+## Deferred
+OAuth/OIDC, streaming SSE, multi-provider registry, usage metering, billing, moderation and deployment automation.

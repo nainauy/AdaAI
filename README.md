@@ -1,41 +1,27 @@
 # AdaAI
 
-Consumer-first AI platform for everyday life. AdaAI is designed to make useful AI approachable to non-specialists and extensible to developer and enterprise workflows.
+Consumer-first AI platform for everyday life, designed to make useful AI approachable to non-specialists and extensible to developer and enterprise workflows.
 
-## Phase 1 technical baseline
+## Phase 1 stack
+- Web: Next.js 15 + React 19 + TypeScript.
+- Services: independently deployable Fastify/TypeScript API Gateway and Model Gateway.
+- Data: PostgreSQL system of record; Redis runtime provisioned.
+- Runtime: Node.js 22, pnpm workspace, Docker.
+- AI: OpenAI-compatible adapter; provider credentials remain server-side.
 
-- **Web:** Next.js 15 + React 19 + TypeScript
-- **Services:** independently deployable Fastify/TypeScript API Gateway and Model Gateway
-- **Data foundation:** PostgreSQL schema and Redis infrastructure in Docker Compose
-- **Runtime:** Node.js 22, pnpm workspace, Docker containers
-- **Deployment:** local Docker Compose and portable container images for cloud deployment
-- **AI provider:** OpenAI-compatible Chat Completions adapter; credentials remain server-side
+## Quick start
+1. Copy .env.example to .env.
+2. Set JWT_SECRET to a random secret of at least 32 characters.
+3. Set OPENAI_API_KEY to enable model responses.
+4. Run docker compose up --build.
+5. Open http://localhost:3000.
 
-## Documentation
+API Gateway: 4000; Model Gateway: 4100; PostgreSQL: 5432; Redis: 6379. PostgreSQL initializes schema files on first volume creation.
 
-- [Product Vision & Scope](docs/PRODUCT_VISION.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Roadmap](docs/ROADMAP.md)
+## Authentication and conversation APIs
+Register with POST /v1/auth/register using email, password and optional displayName. Login with POST /v1/auth/login. Both return a Bearer access token. Use it for GET /v1/auth/me, POST/GET /v1/conversations and conversation message endpoints. Passwords are bcrypt-hashed and conversation ownership is enforced server-side.
 
-## Quick start — Docker
+See [Architecture](docs/ARCHITECTURE.md), [Product Vision](docs/PRODUCT_VISION.md) and [Roadmap](docs/ROADMAP.md).
 
-1. Copy `.env.example` to `.env`.
-2. Set `OPENAI_API_KEY` in `.env` to enable model responses.
-3. Run `docker compose up --build`.
-4. Open `http://localhost:3000`.
-
-The web app is served on port 3000, API Gateway on 4000, Model Gateway on 4100, PostgreSQL on 5432 and Redis on 6379. Without a provider key, the UI and service health endpoints still start, but chat requests return a clear configuration error.
-
-## Local development
-
-Requires Node.js 22 and pnpm 10. Run `pnpm install`, then set `OPENAI_API_KEY` in your shell and run `pnpm dev`. The app uses the same local service ports as Docker Compose.
-
-## Current implementation status
-
-Implemented: responsive chat shell, same-origin chat proxy, API Gateway, Model Gateway provider adapter, Docker Compose, PostgreSQL schema baseline and GitHub Actions CI workflow.
-
-Not yet implemented: authentication, persistent conversation APIs, database migrations/ORM, Redis-backed caching/rate limiting, streaming responses, billing and production deployment automation. Do not treat this branch as production-ready until these controls and tests are complete.
-
-## Working branch
-
-`feature/phase1-foundation`
+## Production readiness
+Still required: email verification, password recovery, abuse/rate controls, refresh-token lifecycle, secure browser token handling, authenticated chat, streaming, billing, observability and production deployment controls. Do not expose this MVP publicly as a production identity service.
