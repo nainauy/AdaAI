@@ -87,6 +87,7 @@ test("upgrade of a legacy baseline preserves existing user data and applies only
       "SELECT version FROM schema_migrations ORDER BY version"
     );
     assert.deepEqual(ledger.rows.map(row => row.version), [
+      "001_initial.sql",
       "002_password_hash.sql",
       "003_auth_sessions.sql",
       "004_rate_limit_buckets.sql",
