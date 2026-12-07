@@ -11,7 +11,7 @@
 - [x] Sign-in/sign-up web experience using HttpOnly cookie sessions
 - [x] Conversation history and reload from PostgreSQL
 - [x] Authenticated chat with automatic user/assistant message persistence
-- [x] API unit tests, Phase 1 E2E tests, and desktop/mobile Playwright browser tests (initial suite CI-green)
+- [x] API unit tests, Phase 1 E2E, and expanded desktop/mobile Playwright browser QA (CI Run #84 green)
 - [ ] Formal ordered migration runner with migration-version tracking for existing volumes
 - [x] Registration/login abuse controls and distributed rate limiting
 - [ ] Email verification and password recovery
