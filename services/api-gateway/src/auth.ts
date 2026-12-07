@@ -1,9 +1,11 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { randomUUID } from "node:crypto";
-import { SignJWT, jwtVerify } from "jose";
+import { SignJWT, jwtVerify, type JWTPayload } from "jose";
 import { pool } from "./db.js";
 
 export type AuthUser = { id: string; email: string | null; displayName: string | null };
+type SessionLookup = (tokenId: string, userId: string) => Promise<boolean>;
+
 declare module "fastify" {
   interface FastifyRequest {
     authUser: AuthUser | null;
@@ -35,23 +37,39 @@ export async function issueToken(user: AuthUser): Promise<string> {
   return token;
 }
 
-export async function authenticate(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+export async function verifyAccessToken(token: string): Promise<JWTPayload> {
+  const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
+  if (typeof payload.sub !== "string" || payload.sub.length === 0 || typeof payload.jti !== "string" || payload.jti.length === 0) {
+    throw new Error("Access token is missing its subject or session identifier.");
+  }
+  return payload;
+}
+
+const defaultSessionLookup: SessionLookup = async (tokenId, userId) => {
+  const session = await pool.query(
+    "SELECT id FROM auth_sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()",
+    [tokenId, userId]
+  );
+  return Boolean(session.rowCount);
+};
+
+export async function authenticate(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  sessionLookup: SessionLookup = defaultSessionLookup
+): Promise<void> {
   const header = request.headers.authorization;
-  if (!header?.startsWith("Bearer ")) {
+  if (!header?.startsWith("Bearer ") || header.length <= 7) {
     await reply.code(401).send({ error: { message: "Authentication required." } });
     return;
   }
   try {
-    const { payload } = await jwtVerify(header.slice(7), secret, { algorithms: ["HS256"] });
-    if (!payload.sub || !payload.jti) throw new Error("Missing token subject or session identifier.");
-    const session = await pool.query(
-      "SELECT id FROM auth_sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()",
-      [payload.jti, payload.sub]
-    );
-    if (!session.rowCount) throw new Error("Session is revoked or expired.");
-    request.authTokenId = payload.jti;
+    const payload = await verifyAccessToken(header.slice(7));
+    const active = await sessionLookup(payload.jti!, payload.sub!);
+    if (!active) throw new Error("Session is revoked or expired.");
+    request.authTokenId = payload.jti!;
     request.authUser = {
-      id: payload.sub,
+      id: payload.sub!,
       email: typeof payload.email === "string" ? payload.email : null,
       displayName: typeof payload.name === "string" ? payload.name : null
     };
