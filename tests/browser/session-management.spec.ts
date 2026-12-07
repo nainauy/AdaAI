@@ -32,7 +32,7 @@ test("desktop: list sessions and revoke another device without signing out this 
   await expect(dialog.locator(".session-item")).toHaveCount(2);
   await expect(dialog.getByText("Current", { exact: true })).toBeVisible();
 
-  const otherSession = dialog.locator(".session-item").filter({ has: dialog.getByRole("button", { name: "Sign out" }) });
+  const otherSession = dialog.locator(".session-item:has(.session-actions button)");
   await expect(otherSession).toHaveCount(1);
   await otherSession.getByRole("button", { name: "Sign out" }).click();
   await expect(dialog.locator(".session-item")).toHaveCount(1);
