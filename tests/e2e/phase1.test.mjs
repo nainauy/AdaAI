@@ -203,8 +203,9 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   assert.ok(aIds.includes(chatAData.conversationId));
   assert.ok(!aIds.includes(chatBData.conversationId), "account A must not list account B conversations");
 
-  // One successful login for the second device already consumed one of the 10 account attempts.
-  for (let attempt = 0; attempt < 9; attempt++) {
+  // Registration's blocked unverified login, verified login, and second-device login have already consumed three account attempts.
+  // Seven invalid-password attempts bring the account bucket to its 10-attempt limit; the next request must be throttled.
+  for (let attempt = 0; attempt < 7; attempt++) {
     const failedLogin = await request("/api/v1/auth/login", undefined, {
       method: "POST",
       body: JSON.stringify({ email: aEmail, password: "incorrect-password" })
