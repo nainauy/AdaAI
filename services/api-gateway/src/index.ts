@@ -9,8 +9,7 @@ const modelGateway = process.env.MODEL_GATEWAY_URL ?? "http://localhost:4100";
 app.decorateRequest("authUser", null);
 app.get("/health", async (_request, reply) => { try { await pool.query("SELECT 1"); return { status: "ok", service: "api-gateway", database: "ok" }; } catch { return reply.code(503).send({ status: "degraded", service: "api-gateway", database: "unavailable" }); } });
 app.post<{Body:{email?:string;password?:string;displayName?:string}}>("/v1/auth/register",async(request,reply)=>{
- const email=request.body?.email?.trim().toLowerCase(),password=request.body?.password,displayName=request.body?.displayName?.trim()||null;
- if(!email||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||typeof password!=="string"||password.length<12||password.length>128)return reply.code(400).send({error:{message:"Enter a valid email and a password of 12–128 characters."}});
+ const input=parseRegisterInput(request.body);if(!input)return reply.code(400).send({error:{message:"Enter a valid email, a password of 12–128 characters, and a name of at most 100 characters."}});const {email,password,displayName}=input;
  try{const hash=await bcrypt.hash(password,12);const r=await pool.query("INSERT INTO users(email,display_name,auth_provider,password_hash) VALUES($1,$2,'password',$3) RETURNING id,email,display_name",[email,displayName,hash]);const row=r.rows[0] as {id:string;email:string;display_name:string|null};const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};return reply.code(201).send({user,accessToken:await issueToken(user),tokenType:"Bearer"});}
  catch(error){if((error as {code?:string}).code==="23505")return reply.code(409).send({error:{message:"An account with this email already exists."}});request.log.error(error);return reply.code(503).send({error:{message:"Account service is temporarily unavailable."}});}
 });
