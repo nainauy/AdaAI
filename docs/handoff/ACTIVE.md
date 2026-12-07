@@ -6,13 +6,14 @@
 - Repository: https://github.com/nainauy/AdaAI
 - Branch: `feature/phase1-foundation`
 - CI Run #75: Ubuntu 24.04 resolved Chromium installation. API/unit/typecheck/build/Phase 1 E2E passed; desktop browser test failed because its Playwright locator incorrectly scoped the Sign out button to the dialog instead of each session row. Mobile browser test passed.
-- Test correction committed as `4e1ed72e7bb635a807f297b3c6e13dfcdbba565d`: use `.session-item:has(.session-actions button)` to locate the non-current session row. This changes the test selector only; no product behavior was changed. Await CI verification.
 - Latest CI fix: `5f5c1998a958c90ee61d77dd7f8efd64093a68ac` pins GitHub Actions to `ubuntu-24.04` because the prior `ubuntu-latest` resolved to Ubuntu 26.04, unsupported by Playwright 1.56.1 Chromium.
 - CI Run #72: Docker Compose, API unit tests, typecheck, build, and Phase 1 E2E all passed; Playwright installation failed before browser tests with `Playwright does not support chromium on ubuntu26.04-x64`. The runner pin is committed; verify the next CI run before considering browser QA passed.
 - Latest verified session-lifecycle implementation: `680866a36d09b309b775bf9881768f6995509ad7`.
 - Session lifecycle CI verification: [Run #67 — passed](https://github.com/nainauy/AdaAI/actions/runs/47805729563); handoff-only follow-up: [Run #68 — passed](https://github.com/nainauy/AdaAI/actions/runs/47805749304).
 - Latest work in progress adds Playwright browser UX coverage on desktop and mobile; commits: `37dbc9b` (pinned Playwright dependency), `4d65fb1` (Playwright config), `87a087b` (session-management browser tests), `e558d4f` (CI browser-test stage), and `.gitignore` update. The browser suite has not yet been verified by CI.
-- Status: **FOUNDATION API/UNIT/E2E BASELINE GREEN; SESSION LIFECYCLE VERIFIED; DESKTOP/MOBILE BROWSER UX AUTOMATION ADDED — CI VERIFICATION PENDING; PASSWORD RECOVERY, EMAIL VERIFICATION, AND PRODUCTION SECURITY REVIEW REMAIN OPEN**
+- CI Run #77 (`47808363670`) passed all 13 validation steps, including API unit tests, typecheck, build, Phase 1 E2E, Playwright Chromium installation, and desktop/mobile browser UX tests. [Run #77](https://github.com/nainauy/AdaAI/actions/runs/47808363670).
+- Browser test extension committed as `4c757b93f203f97dcce7259d4e87a7e898da73fb`: adds desktop sign-out-all verification and invalid-password error-state coverage. CI for this commit is pending.
+- Status: **FOUNDATION API/UNIT/E2E GREEN; SESSION LIFECYCLE GREEN; DESKTOP/MOBILE BROWSER BASELINE GREEN; EXPANDED BROWSER QA PENDING; EMAIL VERIFICATION, PASSWORD RECOVERY, REFRESH-TOKEN ROTATION, AND PRODUCTION SECURITY REVIEW REMAIN OPEN**
 
 ## Completed implementation
 - Registration, login, chat completion, conversation persistence/history, and account isolation.
@@ -49,22 +50,22 @@
 - Run #55 (`47799937127`) on that implementation commit passed every step: Compose validation, API Gateway tests, workspace typecheck/build, Phase 1 E2E, and environment cleanup.
 
 ## Immediate next actions
-1. Verify the new Playwright CI stage on the latest branch head; inspect logs and fix any selector, browser-install, or runtime failures before marking browser UX QA passed.
-2. Confirm both desktop flows (two sessions, revoke other device, current session remains signed in) and mobile layout (session dialog visible without horizontal overflow).
-3. Extend browser coverage to sign-out-all and authentication error states after the initial suite is green.
-4. Add password recovery and email verification after abuse controls are stable.
-5. Complete production security/observability review.
+1. Verify CI for commit `4c757b9`; inspect logs and fix any selector, browser-install, or runtime failures.
+2. If expanded browser QA passes, begin email verification and password recovery design/implementation with token hashing, expiry, single-use semantics, rate limits, and email-provider abstraction.
+3. Add a formal migration runner and migration tracking for existing volumes; retain safe startup compatibility behavior during transition.
+4. Implement refresh-token rotation/reuse detection, then review cookie/session lifecycle end-to-end.
+5. Complete production security, privacy, observability, backup/restore, and deployment-readiness review.
 
 ## Known gaps / constraints
 - Retention cleanup is implemented in the API Gateway process: immediate run on startup, then every six hours by default; interval can be overridden with `RETENTION_CLEANUP_INTERVAL_MS` (minimum 60 seconds).
 - A PostgreSQL transaction-scoped advisory lock ensures only one replica performs cleanup at a time.
 - Rate-limit buckets are retained for one day after expiry; expired or revoked sessions are retained for at least 30 days. Active sessions are not deleted.
 - Session metadata captures a friendly browser/platform label, device class, browser family, and an HMAC-SHA256 IP hash. Raw User-Agent and raw IP are never persisted or exposed in the sessions API. Set `SESSION_METADATA_HASH_SECRET` consistently across replicas (falls back to `RATE_LIMIT_HASH_SECRET`, then `JWT_SECRET`). Existing sessions use `Unknown device` / `unknown` defaults.
-- Refresh-token lifecycle is not implemented.
+- Refresh-token rotation/reuse detection is not implemented.
 - Session cleanup currently occurs opportunistically when sessions are listed.
 - Password recovery and email verification are not implemented.
-- Browser UX automation now exists in `tests/browser/session-management.spec.ts` using pinned `@playwright/test` 1.56.1. CI installs Chromium and runs the suite against the isolated QA Compose environment after API E2E. This new stage is pending its first CI result.
-- Browser UX tests are not considered passed until GitHub Actions reports the Playwright step successful.
+- A formal ordered migration runner with migration-version tracking is not implemented; current schema compatibility changes run during API initialization.
+- Browser UX automation in `tests/browser/session-management.spec.ts` uses pinned `@playwright/test` 1.56.1. The initial desktop/mobile suite passed in CI Run #77. Expanded sign-out-all and invalid-password tests are committed and awaiting CI.
 - Production runtime/security/observability review remains.
 - GitHub Runner / Cloudflare Runner integration is deferred; continue using GitHub Actions hosted CI.
 - Do not merge to main or deploy production without explicit instruction.
