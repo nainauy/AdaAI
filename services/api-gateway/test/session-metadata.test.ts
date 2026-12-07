@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createSessionMetadata } from "../src/session-metadata.js";
 
+process.env.SESSION_METADATA_HASH_SECRET ??= "session-metadata-test-secret";
+
 test("session metadata identifies mobile browser and platform without raw identifiers", () => {
  const value = createSessionMetadata({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120.0 Mobile Safari/537.36", ip: "203.0.113.10" });
  assert.equal(value.deviceType, "mobile"); assert.equal(value.browser, "Chrome"); assert.equal(value.deviceLabel, "Chrome on Android");
