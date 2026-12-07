@@ -49,6 +49,8 @@ jobs:
         run: docker compose -f docker-compose.yml -f docker-compose.qa.yml up --build -d
       - name: Run Phase 1 end-to-end tests
         env:
+          JWT_SECRET: qa-only-secret-that-is-long-enough-for-compose-validation
+          POSTGRES_PASSWORD: qa-only-database-password
           ADAAI_BASE_URL: http://127.0.0.1:3000
           ADAAI_API_HEALTH_URL: http://127.0.0.1:4000/health
         run: node --test tests/e2e/phase1.test.mjs
@@ -56,6 +58,8 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Run desktop and mobile browser UX tests
         env:
+          JWT_SECRET: qa-only-secret-that-is-long-enough-for-compose-validation
+          POSTGRES_PASSWORD: qa-only-database-password
           ADAAI_BASE_URL: http://127.0.0.1:3000
         run: pnpm exec playwright test
       - name: Collect container logs on failure
