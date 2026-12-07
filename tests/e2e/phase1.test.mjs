@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+const base = process.env.ADAAI_BASE_URL ?? "http://127.0.0.1:3000";
+const email = suffix => `qa+${randomUUID()}-${suffix}@example.test`;
+async function waitForApp() {
+  let last;
+  for (let i = 0; i < 60; i++) {
+    try {
+      const response = await fetch(`${base}/api/v1/auth/me`, { signal: AbortSignal.timeout(2000) });
+      if (response.status === 401 || response.ok) return;
+      last = new Error(`App returned HTTP ${response.status}`);
+    } catch (error) { last = error; }
+    await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+  throw last ?? new Error("Web app did not become ready");
+}
+async function register(address) {
+  const response = await fetch(`${base}/api/v1/auth/register`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: address, password: "QA-password-123!", displayName: "QA User" })
+  });
+  const data = await response.json();
+  assert.equal(response.status, 201, JSON.stringify(data));
+  const cookie = response.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(cookie, "registration should establish a session cookie");
+  assert.match(response.headers.get("set-cookie"), /HttpOnly/i);
+  return { cookie, user: data.user };
+}
+async function request(path, cookie, options = {}) {
+  return fetch(`${base}${path}`, {
+    ...options,
+    headers: { ...(options.body ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}), ...options.headers }
+  });
+}
+
+test("Phase 1 account, chat persistence, and tenant-isolation E2E", { timeout: 180000 }, async () => {
+  await waitForApp();
+
+  const aEmail = email("a");
+  const bEmail = email("b");
+  const a = await register(aEmail);
+
+  const duplicate = await fetch(`${base}/api/v1/auth/register`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: aEmail, password: "QA-password-123!", displayName: "Duplicate" })
+  });
+  assert.equal(duplicate.status, 409, "duplicate email must be rejected");
+
+  const me = await request("/api/v1/auth/me", a.cookie);
+  assert.equal(me.status, 200);
+  assert.equal((await me.json()).user.email, aEmail);
+
+  const unauthenticated = await request("/api/v1/conversations");
+  assert.equal(unauthenticated.status, 401);
+
+  const chatA = await request("/api/v1/chat/completions", a.cookie, {
+    method: "POST",
+    body: JSON.stringify({ messages: [{ role: "user", content: "hello from account A" }] })
+  });
+  assert.equal(chatA.status, 200);
+  const chatAData = await chatA.json();
+  assert.match(chatAData.choices?.[0]?.message?.content ?? "", /QA mock response: hello from account A/);
+  assert.ok(chatAData.conversationId, "chat should return persisted conversation id");
+
+  const historyA = await request("/api/v1/conversations", a.cookie);
+  assert.equal(historyA.status, 200);
+  const conversationsA = (await historyA.json()).conversations;
+  assert.ok(conversationsA.some(c => c.id === chatAData.conversationId));
+
+  const messagesA = await request(`/api/v1/conversations/${chatAData.conversationId}/messages`, a.cookie);
+  assert.equal(messagesA.status, 200);
+  const messageRows = (await messagesA.json()).messages;
+  assert.deepEqual(messageRows.map(m => m.role), ["user", "assistant"]);
+  assert.equal(messageRows[0].content, "hello from account A");
+
+  const b = await register(bEmail);
+  const chatB = await request("/api/v1/chat/completions", b.cookie, {
+    method: "POST",
+    body: JSON.stringify({ messages: [{ role: "user", content: "private message from B" }] })
+  });
+  assert.equal(chatB.status, 200);
+  const chatBData = await chatB.json();
+
+  const bCannotReadA = await request(`/api/v1/conversations/${chatAData.conversationId}/messages`, b.cookie);
+  assert.equal(bCannotReadA.status, 404, "cross-account conversation access must be hidden");
+
+  const aCannotReadB = await request(`/api/v1/conversations/${chatBData.conversationId}/messages`, a.cookie);
+  assert.equal(aCannotReadB.status, 404, "cross-account conversation access must be hidden");
+
+  const aListAgain = await request("/api/v1/conversations", a.cookie);
+  const aIds = (await aListAgain.json()).conversations.map(c => c.id);
+  assert.ok(aIds.includes(chatAData.conversationId));
+  assert.ok(!aIds.includes(chatBData.conversationId), "account A must not list account B conversations");
+
+  const logout = await request("/api/v1/auth/logout", a.cookie, { method: "POST" });
+  assert.equal(logout.status, 200);
+  assert.match(logout.headers.get("set-cookie") ?? "", /Max-Age=0/i);
+  const afterLogout = await request("/api/v1/conversations", a.cookie);
+  assert.equal(afterLogout.status, 401, "cleared browser session must no longer authenticate");
+
+  console.log("PASS: registration, duplicate rejection, authentication, mock chat, persistence, history, cross-account isolation, logout");
+});
