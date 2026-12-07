@@ -5,11 +5,11 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Branch: `feature/phase1-foundation`
-- Latest implementation commit: `3bf20f5c45703cbfa01f41d5e36ea6b16675e8aa` (corrected E2E account login attempt count after second-device login)
+- Latest implementation commit: `76f3d0ed2969c31e01e8abe750fd7f95054f7a15` (E2E accepts `browser: null` when the client User-Agent is not recognized)
 - Latest fully green CI: [Run #59 — passed](https://github.com/nainauy/AdaAI/actions/runs/47802379424)
-- CI for session lifecycle E2E and follow-up rate-limit test correction: pending verification; latest workflow runs #61/#62 were observed building before this correction.
+- Run #63 on `3bf20f5` failed in the new session metadata assertion: Node's User-Agent was not recognized, so the API correctly returned `browser: null`; the test incorrectly required a string. Updated the contract assertion in `76f3d0e`; CI for this fix is pending.
 - Recent failed security runs: [Run #50](https://github.com/nainauy/AdaAI/actions/runs/47795979161), [Run #51](https://github.com/nainauy/AdaAI/actions/runs/47796115496), [Run #52](https://github.com/nainauy/AdaAI/actions/runs/47797523345)
-- Status: **FOUNDATION BASELINE GREEN (RUN #59); ORIGIN GUARD FIXED; DISTRIBUTED AUTH RATE LIMIT IMPLEMENTED; RETRY-AFTER BFF HEADER FIX VERIFIED; RETENTION CLEANUP IMPLEMENTED; SESSION DEVICE METADATA IMPLEMENTED; SESSION LIFECYCLE E2E ADDED; RATE-LIMIT TEST ACCOUNTING CORRECTED IN `3bf20f5`; CI VERIFICATION PENDING**
+- Status: **FOUNDATION BASELINE GREEN (RUN #59); ORIGIN GUARD FIXED; DISTRIBUTED AUTH RATE LIMIT IMPLEMENTED; RETRY-AFTER BFF HEADER FIX VERIFIED; RETENTION CLEANUP IMPLEMENTED; SESSION DEVICE METADATA IMPLEMENTED; SESSION LIFECYCLE E2E ADDED; RATE-LIMIT TEST ACCOUNTING CORRECTED; NULLABLE BROWSER ASSERTION FIXED IN `76f3d0e`; CI VERIFICATION PENDING**
 
 ## Completed implementation
 - Registration, login, chat completion, conversation persistence/history, and account isolation.
@@ -33,7 +33,7 @@
   - Migration: `database/schema/004_rate_limit_buckets.sql`; compatibility creation is also in `initializeDatabase()`.
 - `TRUSTED_PROXY_CIDRS` optionally configures explicit trusted proxy CIDRs so Fastify can resolve client IP correctly. Do not enable blanket `trustProxy=true`; configure only known proxy networks.
 - Unit tests for the shared rate-limit decision helper are in `services/api-gateway/test/rate-limit.test.ts`.
-- E2E covers proxy-host-aware same-origin registration, cross-origin rejection, account login throttling, and (commit `6d406f6`) session listing, device metadata privacy, single-session revoke, logout, and revoke-all. The added lifecycle assertions and corrected account-rate-limit attempt count are pending CI verification.
+- E2E covers proxy-host-aware same-origin registration, cross-origin rejection, account login throttling, and (commit `6d406f6`) session listing, device metadata privacy, single-session revoke, logout, and revoke-all. The lifecycle assertions and corrected account-rate-limit attempt count are implemented. Run #63 exposed only an invalid test assumption: browser family is nullable when the client User-Agent is unknown. The assertion now accepts null or string; verify the new commit's CI.
 
 ## CI status and known failures
 - Run #47: baseline passed before the Same-Origin change.
@@ -46,7 +46,7 @@
 - Run #55 (`47799937127`) on that implementation commit passed every step: Compose validation, API Gateway tests, workspace typecheck/build, Phase 1 E2E, and environment cleanup.
 
 ## Immediate next actions
-1. Verify GitHub Actions for latest commit `3bf20f5c45703cbfa01f41d5e36ea6b16675e8aa`; do not mark session lifecycle E2E as passed until CI reports success.
+1. Verify GitHub Actions for latest commit `76f3d0ed2969c31e01e8abe750fd7f95054f7a15`; do not mark session lifecycle E2E as passed until CI reports success.
 2. Review/fix any E2E failures from session lifecycle and rate-limit scenarios, then rerun CI.
 3. Add real browser UX coverage for desktop/mobile session management (the current Node E2E tests exercise the Web BFF/API contract, not rendered browser interactions).
 4. Add password recovery and email verification after abuse controls are stable.
