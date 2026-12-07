@@ -1,9 +1,19 @@
 import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 
 const email = () => `browser+${randomUUID()}@example.test`;
 const password = "Browser-QA-password-123!";
 
+function markEmailVerifiedForE2E(address) {
+  const escaped = address.replace(/'/g, "''");
+  execFileSync("docker", [
+    "compose", "-f", "docker-compose.yml", "-f", "docker-compose.qa.yml",
+    "exec", "-T", "postgres", "psql", "-U", "adaai", "-d", "adaai",
+    "-v", "ON_ERROR_STOP=1", "-c",
+    `UPDATE users SET email_verified_at=now() WHERE lower(email)=lower('${escaped}')`
+  ], { stdio: "pipe" });
+}
 async function register(page, address) {
   await page.goto("/");
   await page.getByRole("button", { name: "Create account", exact: true }).first().click();
@@ -11,6 +21,19 @@ async function register(page, address) {
   await page.getByLabel("Email").fill(address);
   await page.getByLabel("Password").fill(password);
   await page.locator("form.auth-form").getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("status")).toContainText("Verify your email before signing in.");
+  await expect(page.getByRole("textbox", { name: "Message AdaAI" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Email").fill(address);
+  await page.getByLabel("Password").fill(password);
+  await page.locator("form.auth-form").getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator('p[role="alert"].error')).toContainText("Verify your email address before signing in.");
+
+  // Test-only database setup allows the remainder of session UI tests to exercise verified users.
+  markEmailVerifiedForE2E(address);
+  await page.getByLabel("Password").fill(password);
+  await page.locator("form.auth-form").getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("textbox", { name: "Message AdaAI" })).toBeVisible();
 }
 
