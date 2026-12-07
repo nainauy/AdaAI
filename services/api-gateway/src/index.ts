@@ -62,9 +62,9 @@ app.post<{Body:{email?:string;password?:string}}>("/v1/auth/login",async(request
 
 
 const genericEmailResponse = { message: "If the account is eligible, instructions will be sent to the registered email address." };
-const emailPattern = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function actionUrl(path: string, token: string): string {
-  const base = (process.env.APP_BASE_URL ?? "http://localhost:3000").replace(/\\/$/, "");
+  const base = (process.env.APP_BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
   return `${base}/${path}?token=${encodeURIComponent(token)}`;
 }
 async function deliverActionEmail(to: string, purpose: "verify_email" | "password_reset", token: string): Promise<void> {
@@ -72,7 +72,7 @@ async function deliverActionEmail(to: string, purpose: "verify_email" | "passwor
   const url = actionUrl(verify ? "verify-email" : "reset-password", token);
   const subject = verify ? "Verify your AdaAI email" : "Reset your AdaAI password";
   const action = verify ? "Verify email" : "Reset password";
-  const text = `Use this one-time link to ${verify ? "verify your email address" : "reset your password"}: ${url}\\n\\nThis link expires in 30 minutes. If you did not request this, you can ignore this email.`;
+  const text = \`Use this one-time link to \${verify ? "verify your email address" : "reset your password"}: \${url}\n\nThis link expires in 30 minutes. If you did not request this, you can ignore this email.\`;
   const html = `<p>Use the link below to ${verify ? "verify your AdaAI email address" : "reset your AdaAI password"}.</p><p><a href="${url}">${action}</a></p><p>This one-time link expires in 30 minutes. If you did not request this, you can ignore this email.</p>`;
   await createEmailSenderFromEnvironment()({ to, subject, html, text });
 }
