@@ -92,7 +92,7 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   for (const session of [currentSession, previousSession]) {
     assert.equal(typeof session.device_label, "string");
     assert.equal(typeof session.device_type, "string");
-    assert.equal(typeof session.browser, "string");
+    assert.ok(session.browser === null || typeof session.browser === "string", "browser may be null when the client User-Agent is unrecognized");
     assert.ok(session.created_at);
     assert.ok(session.expires_at);
     assert.equal("ip" in session, false, "raw IP must never be exposed");
