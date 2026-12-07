@@ -5,11 +5,12 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Active branch: `feature/phase1-foundation`
-- Latest commit: `5d2e88815bc612d372b1748ed644a2b4f91857fb` — `ci: run migration integration tests on PostgreSQL`
+- Latest commit: `db81c220592b6fe7977891b0f59f0a8b75c59136` — `test(api): account for legacy baseline ledger bootstrap`
 - Previous verified baseline: `d77549320ec0502642d6ee2d0576087b154d7968`
 - Previous CI: [Run #84 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47813894361)
 - Previous CI: [Run #91 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47836380220)
-- CI #93: PASSED (15 steps; unit tests, typecheck, build, E2E, desktop/mobile browser QA). PostgreSQL migration integration workflow added in `5d2e888`; its run must be verified.
+- CI #93: PASSED (15 steps; unit tests, typecheck, build, E2E, desktop/mobile browser QA) for the unit-test-only change.
+- A dedicated PostgreSQL 17 service and real-database fresh/upgrade integration tests were added after CI #93. No CI run/status is currently reported for these later commits; do not treat integration validation as passed.
 
 ## Current status
 
@@ -36,8 +37,8 @@
 
 ## Immediate next actions
 
-1. Verify CI triggered by commit `5d2e888`; it now starts a dedicated PostgreSQL 17 service and runs actual migration integration tests.
-2. Integration tests cover a fresh schema (all five migrations, checksum ledger, tables/columns) and upgrade from the legacy `001_initial.sql` baseline while preserving an existing user.
+1. Verify that GitHub Actions runs for current branch head `db81c22`. The new CI workflow starts a dedicated PostgreSQL 17 service and runs actual migration integration tests; latest branch currently has no reported status check.
+2. Integration tests cover a fresh schema (all five migrations, checksum ledger, tables/columns) and upgrade from the legacy `001_initial.sql` baseline while preserving an existing user. Legacy upgrade expects the runner to safely replay idempotent `001` and bootstrap its ledger entry.
 3. Fix any integration/typecheck/build/E2E/browser regression. Do not claim fresh/upgrade validation passed until the new workflow is green.
 4. Once migration runner is green on real PostgreSQL, proceed to email verification and password recovery using hashed, expiring, single-use tokens, rate limits, and an email-provider abstraction.
 5. Implement refresh-token rotation and reuse detection with lifecycle E2E tests.
