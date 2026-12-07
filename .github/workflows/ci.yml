@@ -7,6 +7,20 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-24.04
+    services:
+      postgres-migration-test:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: adaai_test
+          POSTGRES_PASSWORD: adaai_test_password
+          POSTGRES_DB: adaai_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U adaai_test -d adaai_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -21,7 +35,11 @@ jobs:
           JWT_SECRET: qa-only-secret-that-is-long-enough-for-compose-validation
           POSTGRES_PASSWORD: qa-only-database-password
         run: docker compose -f docker-compose.yml -f docker-compose.qa.yml config -q
-      - run: pnpm --filter @adaai/api-gateway test
+      - name: Run API unit and PostgreSQL migration integration tests
+        env:
+          MIGRATION_TEST_DATABASE_URL: postgres://adaai_test:adaai_test_password@127.0.0.1:5433/adaai_test
+          DB_MIGRATIONS_DIR: ${{ github.workspace }}/database/schema
+        run: pnpm --filter @adaai/api-gateway test
       - run: pnpm typecheck
       - run: pnpm build
       - name: Start isolated E2E environment
