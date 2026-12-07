@@ -1,7 +1,6 @@
 "use client";
 import { FormEvent, useState } from "react";
 type Message = { role: "user" | "assistant"; content: string };
-const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -12,7 +11,7 @@ export default function Home() {
     const next: Message[] = [...messages, { role: "user", content: text }];
     setMessages(next); setInput(""); setBusy(true); setError("");
     try {
-      const response = await fetch(`${apiBase}/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: next }) });
+      const response = await fetch("/api/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: next }) });
       if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.error?.message ?? `Request failed (${response.status})`); }
       const data = await response.json(); const answer = data.choices?.[0]?.message?.content;
       if (typeof answer !== "string") throw new Error("The AI provider returned an unexpected response.");
