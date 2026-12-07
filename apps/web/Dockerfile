@@ -9,6 +9,9 @@ RUN pnpm --filter @adaai/web build
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
+# Next standalone server uses HOSTNAME as its bind address. The container's
+# default HOSTNAME is its container ID, which is not reachable from the host.
+ENV HOSTNAME=0.0.0.0
 COPY --from=build /app/apps/web/.next/standalone ./
 COPY --from=build /app/apps/web/.next/static ./apps/web/.next/static
 EXPOSE 3000
