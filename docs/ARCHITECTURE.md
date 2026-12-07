@@ -1,56 +1,35 @@
 # AdaAI — Phase 1 Architecture
 
 ## Technical direction
-- Frontend: Next.js 15, React 19, TypeScript.
+- Web: Next.js 15, React 19, TypeScript.
 - Services: Node.js 22, Fastify, TypeScript, pnpm workspace.
 - Data: PostgreSQL system of record; Redis reserved for cache/session/rate-limit workloads.
 - Deployment: Docker Compose locally and portable cloud containers.
 - AI: provider-neutral Model Gateway with an OpenAI-compatible adapter.
 
-## Runtime boundaries
-```mermaid
-flowchart LR
- B[Browser] --> WEB[Next.js Web]
- WEB -->|same-origin proxy| API[API Gateway]
- API -->|auth and conversation APIs| PG[(PostgreSQL)]
- API --> MG[Model Gateway]
- MG --> LLM[External LLM Provider]
- API -. future cache .-> REDIS[(Redis)]
-```
+## Request path
+Browser → Next.js same-origin routes → API Gateway → PostgreSQL and Model Gateway → LLM provider.
 
-Web, API Gateway and Model Gateway are separately deployable processes. Identity and conversation domains are implemented as modules/routes in the API Gateway for now, avoiding premature microservice proliferation; they can be extracted when scale or team ownership requires it.
+## Implemented
+- Email/password registration/login with bcrypt password hashing and signed HS256 JWTs.
+- Next.js server routes store JWT in an HttpOnly, SameSite=Lax cookie; browser JavaScript cannot read the token.
+- Conversation list and message retrieval are authenticated and owner-scoped.
+- Chat requests require a valid bearer token; successful user and assistant turns are persisted together in a PostgreSQL transaction.
+- New conversations are created on the first successful chat turn.
+- API Gateway performs an idempotent startup compatibility migration for password_hash and case-insensitive email uniqueness.
 
-## Implemented capabilities
-- API Gateway validates chat payloads and routes model requests.
-- Model Gateway owns provider credentials.
-- Email/password registration and login use bcrypt password hashing and signed HS256 JWT access tokens.
-- Conversation create/list and message create/list APIs persist to PostgreSQL.
-- Conversation reads/writes are scoped by authenticated user ID; foreign or unknown IDs return 404.
-- PostgreSQL schema is initialized by the official image init mechanism on fresh Compose volumes.
-- Health endpoint verifies PostgreSQL connectivity.
-
-## API surface
+## API
 | Method | Endpoint | Auth | Purpose |
 |---|---|---|---|
-| POST | /v1/auth/register | No | Create account |
-| POST | /v1/auth/login | No | Issue access token |
+| POST | /v1/auth/register | No | Register |
+| POST | /v1/auth/login | No | Login |
 | GET | /v1/auth/me | Bearer | Current user |
-| POST | /v1/conversations | Bearer | Create conversation |
-| GET | /v1/conversations | Bearer | List own conversations |
+| POST/GET | /v1/conversations | Bearer | Create/list own conversations |
 | GET | /v1/conversations/:id/messages | Bearer | Read own messages |
-| POST | /v1/conversations/:id/messages | Bearer | Append own message |
-| POST | /v1/chat/completions | MVP: no | Model completion |
-| GET | /health | No | API and DB health |
+| POST | /v1/chat/completions | Bearer | Generate and persist a turn |
+| GET | /health | No | API/database health |
 
-All database queries use parameters. Passwords are never returned. Passwords must be 12–128 characters; JWT secret must be at least 32 characters.
+Web app exposes same-origin routes under /api/v1 for auth, conversations and chat. Session cookie is HttpOnly, SameSite=Lax, path=/, and Secure in production.
 
-## Database
-- 001_initial.sql: users, conversations, messages, preferences.
-- 002_auth_password.sql: password hash and case-insensitive email uniqueness.
-- Compose mounts schema files into /docker-entrypoint-initdb.d; this runs only for a new data volume. Existing volumes need controlled migration application.
-
-## Security limitations before public production
-This is a functional foundation, not a production identity system. Add email verification, password reset, login/register rate limits, refresh-token rotation/revocation, CSRF strategy for browser token storage, abuse controls, audit events, secret management, TLS, backups and retention/deletion workflows. Chat completion remains unauthenticated for compatibility with the existing UI; protect it before public exposure. Compose has a local-only JWT fallback; override it in every shared environment.
-
-## Deferred
-OAuth/OIDC, streaming SSE, multi-provider registry, usage metering, billing, moderation and deployment automation.
+## Security and production limitations
+This is a functional MVP foundation, not yet a public production identity system. Add email verification, password reset, login/register rate limits, refresh-token rotation/revocation, CSRF protection appropriate to cookie-authenticated mutations, abuse controls, audit events, secret management, TLS, backups and data retention/deletion workflows. The Compose JWT fallback is local-development-only; override it in every shared environment. Consider applying Origin checks/CSRF tokens before public deployment.

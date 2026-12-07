@@ -8,19 +8,22 @@
 - [x] PostgreSQL baseline schema
 - [x] Email/password auth API with bcrypt and JWT
 - [x] Conversation/message persistence with owner checks
-- [ ] Authenticated web sign-in/sign-up and token lifecycle
+- [x] Sign-in/sign-up web experience using HttpOnly cookie sessions
+- [x] Conversation history and reload from PostgreSQL
+- [x] Authenticated chat with automatic user/assistant message persistence
 - [ ] Automated unit/integration tests and migration runner for existing volumes
-- [ ] Authenticated chat and atomic persistence of chat turns
+- [ ] Email verification, password recovery and abuse/rate controls
+- [ ] Refresh-token lifecycle and session revocation
 - [ ] Streaming responses (SSE) and cancellation
 
 ## Phase 2 — Consumer experience
-- [ ] Conversation history and search UX
+- [ ] Conversation search and organization
 - [ ] Multi-model selection and provider routing
 - [ ] User preferences, memory controls and privacy workflows
 - [ ] Usage metering, quotas and subscription foundations
 
 ## Phase 3 — Growth and platform
-- [ ] Email verification, password reset and OAuth/OIDC
+- [ ] OAuth/OIDC providers
 - [ ] Billing, subscriptions and entitlements
 - [ ] Moderation, abuse prevention, audit and observability
 - [ ] Mobile experience and localization
