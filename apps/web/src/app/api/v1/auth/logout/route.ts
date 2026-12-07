@@ -1,2 +1,39 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-export async function POST() { const response = NextResponse.json({ ok: true }); response.cookies.set("adaai_access_token", "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 0 }); return response; }
+
+export const runtime = "nodejs";
+const gateway = process.env.API_GATEWAY_INTERNAL_URL ?? "http://localhost:4000";
+
+export async function POST() {
+  const token = (await cookies()).get("adaai_access_token")?.value;
+  let status = 200;
+  let body: { ok: boolean; error?: { message: string } } = { ok: true };
+
+  if (token) {
+    try {
+      const upstream = await fetch(`${gateway}/v1/auth/logout`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        cache: "no-store"
+      });
+      // An already expired/invalid token is effectively logged out.
+      if (!upstream.ok && upstream.status !== 401) {
+        status = 502;
+        body = { ok: false, error: { message: "Could not revoke the server session. Please retry." } };
+      }
+    } catch {
+      status = 502;
+      body = { ok: false, error: { message: "AdaAI services are temporarily unavailable; the browser cookie was cleared." } };
+    }
+  }
+
+  const response = NextResponse.json(body, { status });
+  response.cookies.set("adaai_access_token", "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0
+  });
+  return response;
+}
