@@ -89,3 +89,22 @@ test("authentication: invalid password displays a safe error without creating a 
   await expect(page.locator('p[role="alert"].error')).toContainText("Email or password is incorrect.");
   await expect(page.getByRole("textbox", { name: "Message AdaAI" })).toHaveCount(0);
 });
+
+
+test("email authentication: recovery and verification screens expose safe states", async ({ page }) => {
+  await page.goto("/forgot-password");
+  await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
+  await page.getByLabel("Email").fill(email());
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.getByRole("status")).toContainText("If the account is eligible");
+
+  await page.goto("/verify-email");
+  await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
+  await page.getByLabel("Email").fill(email());
+  await page.getByRole("button", { name: "Resend verification email" }).click();
+  await expect(page.getByRole("status")).toContainText("If the account is eligible");
+
+  await page.goto("/reset-password");
+  await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Reset token is missing");
+});

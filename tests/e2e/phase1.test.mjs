@@ -60,6 +60,27 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   const bEmail = email("b");
   const a = await register(aEmail);
 
+  const unknownEmail = email("unknown");
+  const forgotUnknown = await request("/api/v1/auth/forgot-password", undefined, {
+    method: "POST", body: JSON.stringify({ email: unknownEmail })
+  });
+  assert.equal(forgotUnknown.status, 202, "password recovery must not reveal whether an email exists");
+  const resendUnknown = await request("/api/v1/auth/resend-verification", undefined, {
+    method: "POST", body: JSON.stringify({ email: unknownEmail })
+  });
+  assert.equal(resendUnknown.status, 202, "verification resend must not reveal whether an email exists");
+  const genericForgot = await forgotUnknown.json();
+  const genericResend = await resendUnknown.json();
+  assert.equal(genericForgot.message, genericResend.message);
+  const invalidVerify = await request("/api/v1/auth/verify-email", undefined, {
+    method: "POST", body: JSON.stringify({ token: "invalid-email-action-token" })
+  });
+  assert.equal(invalidVerify.status, 400);
+  const invalidReset = await request("/api/v1/auth/reset-password", undefined, {
+    method: "POST", body: JSON.stringify({ token: "invalid-email-action-token", password: "New-QA-password-123!" })
+  });
+  assert.equal(invalidReset.status, 400);
+
   const duplicate = await fetch(`${base}/api/v1/auth/register`, {
     method: "POST", headers: { "content-type": "application/json", origin },
     body: JSON.stringify({ email: aEmail, password: "QA-password-123!", displayName: "Duplicate" })
