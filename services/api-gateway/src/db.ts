@@ -15,6 +15,10 @@ export async function initializeDatabase(): Promise<void> {
       revoked_at TIMESTAMPTZ
     )
   `);
+  await pool.query("ALTER TABLE auth_sessions ADD COLUMN IF NOT EXISTS device_label TEXT NOT NULL DEFAULT 'Unknown device'");
+  await pool.query("ALTER TABLE auth_sessions ADD COLUMN IF NOT EXISTS device_type TEXT NOT NULL DEFAULT 'unknown'");
+  await pool.query("ALTER TABLE auth_sessions ADD COLUMN IF NOT EXISTS browser TEXT");
+  await pool.query("ALTER TABLE auth_sessions ADD COLUMN IF NOT EXISTS ip_hash TEXT");
   await pool.query("CREATE INDEX IF NOT EXISTS idx_auth_sessions_user_expires ON auth_sessions(user_id, expires_at DESC)");
   await pool.query(`
     CREATE TABLE IF NOT EXISTS rate_limit_buckets (

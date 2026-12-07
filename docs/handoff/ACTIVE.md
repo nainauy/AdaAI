@@ -5,10 +5,10 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Branch: `feature/phase1-foundation`
-- Latest implementation commit before retention cleanup: `62153e156945c0632635c2114129076a99d53ded`
-- Latest fully green CI: [Run #55 — passed](https://github.com/nainauy/AdaAI/actions/runs/47799937127)
+- Latest implementation commit: `SESSION-METADATA-COMMIT-PENDING` (session device metadata)
+- Latest fully green CI: [Run #57 — passed](https://github.com/nainauy/AdaAI/actions/runs/47801301793)
 - Recent failed security runs: [Run #50](https://github.com/nainauy/AdaAI/actions/runs/47795979161), [Run #51](https://github.com/nainauy/AdaAI/actions/runs/47796115496), [Run #52](https://github.com/nainauy/AdaAI/actions/runs/47797523345)
-- Status: **FOUNDATION BASELINE GREEN; ORIGIN GUARD FIXED; DISTRIBUTED AUTH RATE LIMIT IMPLEMENTED; RETRY-AFTER BFF HEADER FIX VERIFIED; RETENTION CLEANUP IMPLEMENTED; CLEANUP CI PENDING**
+- Status: **FOUNDATION BASELINE GREEN; ORIGIN GUARD FIXED; DISTRIBUTED AUTH RATE LIMIT IMPLEMENTED; RETRY-AFTER BFF HEADER FIX VERIFIED; RETENTION CLEANUP IMPLEMENTED AND CI VERIFIED; SESSION DEVICE METADATA IMPLEMENTED; CI PENDING**
 
 ## Completed implementation
 - Registration, login, chat completion, conversation persistence/history, and account isolation.
@@ -45,17 +45,16 @@
 - Run #55 (`47799937127`) on that implementation commit passed every step: Compose validation, API Gateway tests, workspace typecheck/build, Phase 1 E2E, and environment cleanup.
 
 ## Immediate next actions
-1. Run CI for the new retention-cleanup implementation and resolve any failures.
-2. Add device metadata (user-agent, IP, friendly device label) to session records and UI.
-3. Add browser UX tests for desktop/mobile, including session revoke flows.
-4. Add password recovery and email verification after abuse controls are stable.
-5. Complete production security/observability review.
+1. Run CI for the session device-metadata implementation and resolve any failures.
+2. Add browser UX tests for desktop/mobile, including session revoke flows.
+3. Add password recovery and email verification after abuse controls are stable.
+4. Complete production security/observability review.
 
 ## Known gaps / constraints
 - Retention cleanup is implemented in the API Gateway process: immediate run on startup, then every six hours by default; interval can be overridden with `RETENTION_CLEANUP_INTERVAL_MS` (minimum 60 seconds).
 - A PostgreSQL transaction-scoped advisory lock ensures only one replica performs cleanup at a time.
 - Rate-limit buckets are retained for one day after expiry; expired or revoked sessions are retained for at least 30 days. Active sessions are not deleted.
-- Session rows currently show ID/timestamps; user-agent, IP address and friendly device metadata are not captured.
+- Session metadata captures a friendly browser/platform label, device class, browser family, and an HMAC-SHA256 IP hash. Raw User-Agent and raw IP are never persisted or exposed in the sessions API. Set `SESSION_METADATA_HASH_SECRET` consistently across replicas (falls back to `RATE_LIMIT_HASH_SECRET`, then `JWT_SECRET`). Existing sessions use `Unknown device` / `unknown` defaults.
 - Refresh-token lifecycle is not implemented.
 - Session cleanup currently occurs opportunistically when sessions are listed.
 - Password recovery and email verification are not implemented.
@@ -75,7 +74,9 @@ git log -8 --oneline
 - `services/api-gateway/src/auth.ts`
 - `services/api-gateway/src/rate-limit.ts`
 - `services/api-gateway/src/retention-cleanup.ts`
+- `services/api-gateway/src/session-metadata.ts`
 - `services/api-gateway/test/retention-cleanup.test.ts`
+- `services/api-gateway/test/session-metadata.test.ts`
 - `services/api-gateway/test/auth.test.ts`
 - `services/api-gateway/test/rate-limit.test.ts`
 - `services/api-gateway/src/validation.ts`

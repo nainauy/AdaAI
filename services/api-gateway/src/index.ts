@@ -44,7 +44,7 @@ app.get("/health", async (_request, reply) => { try { await pool.query("SELECT 1
 app.post<{Body:{email?:string;password?:string;displayName?:string}}>("/v1/auth/register",async(request,reply)=>{
  if(!await enforceRateLimit(request,reply,"register:ip",request.ip,10,3600))return;
  const input=parseRegisterInput(request.body);if(!input)return reply.code(400).send({error:{message:"Enter a valid email, a password of 12–128 characters, and a name of at most 100 characters."}});const {email,password,displayName}=input;
- try{const hash=await bcrypt.hash(password,12);const r=await pool.query("INSERT INTO users(email,display_name,auth_provider,password_hash) VALUES($1,$2,'password',$3) RETURNING id,email,display_name",[email,displayName,hash]);const row=r.rows[0] as {id:string;email:string;display_name:string|null};const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};return reply.code(201).send({user,accessToken:await issueToken(user),tokenType:"Bearer"});}
+ try{const hash=await bcrypt.hash(password,12);const r=await pool.query("INSERT INTO users(email,display_name,auth_provider,password_hash) VALUES($1,$2,'password',$3) RETURNING id,email,display_name",[email,displayName,hash]);const row=r.rows[0] as {id:string;email:string;display_name:string|null};const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};return reply.code(201).send({user,accessToken:await issueToken(user, { userAgent: request.headers["user-agent"], ip: request.ip }),tokenType:"Bearer"});}
  catch(error){if((error as {code?:string}).code==="23505")return reply.code(409).send({error:{message:"An account with this email already exists."}});request.log.error(error);return reply.code(503).send({error:{message:"Account service is temporarily unavailable."}});}
 });
 
@@ -55,7 +55,7 @@ app.post<{Body:{email?:string;password?:string}}>("/v1/auth/login",async(request
  const {email,password}=input;
  const r=await pool.query("SELECT id,email,display_name,password_hash FROM users WHERE lower(email)=lower($1) AND auth_provider='password' LIMIT 1",[email]);const row=r.rows[0] as {id:string;email:string;display_name:string|null;password_hash:string}|undefined;
  if(!row||!await bcrypt.compare(password,row.password_hash))return reply.code(401).send({error:{message:"Email or password is incorrect."}});
- const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};return {user,accessToken:await issueToken(user),tokenType:"Bearer"};
+ const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};return {user,accessToken:await issueToken(user, { userAgent: request.headers["user-agent"], ip: request.ip }),tokenType:"Bearer"};
 });
 
 app.get("/v1/auth/me",{preHandler:authenticate},async request=>({user:request.authUser}));
@@ -66,7 +66,7 @@ app.post("/v1/auth/logout",{preHandler:authenticate},async request=>{
 app.get("/v1/auth/sessions",{preHandler:authenticate},async request=>{
   await pool.query("DELETE FROM auth_sessions WHERE expires_at < now() - interval '30 days'");
   const result=await pool.query(
-    "SELECT id, created_at, expires_at, (id = $2) AS is_current FROM auth_sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() ORDER BY created_at DESC",
+    "SELECT id, device_label, device_type, browser, created_at, expires_at, (id = $2) AS is_current FROM auth_sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() ORDER BY created_at DESC",
     [request.authUser!.id,request.authTokenId]
   );
   return {sessions:result.rows};

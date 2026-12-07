@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { randomUUID } from "node:crypto";
 import { SignJWT, jwtVerify, type JWTPayload } from "jose";
 import { pool } from "./db.js";
+import { createSessionMetadata, type SessionMetadataInput } from "./session-metadata.js";
 
 export type AuthUser = { id: string; email: string | null; displayName: string | null };
 type SessionLookup = (tokenId: string, userId: string) => Promise<boolean>;
@@ -19,7 +20,7 @@ if (secretText.length < 32 || (process.env.NODE_ENV === "production" && (secretT
 }
 const secret = new TextEncoder().encode(secretText);
 
-export async function issueToken(user: AuthUser): Promise<string> {
+export async function issueToken(user: AuthUser, metadata: SessionMetadataInput = {}): Promise<string> {
   const tokenId = randomUUID();
   const token = await new SignJWT({ email: user.email, name: user.displayName })
     .setProtectedHeader({ alg: "HS256" })
@@ -30,9 +31,10 @@ export async function issueToken(user: AuthUser): Promise<string> {
     .sign(secret);
   const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
   if (typeof payload.exp !== "number") throw new Error("Access token must have an expiration.");
+  const sessionMetadata = createSessionMetadata(metadata);
   await pool.query(
-    "INSERT INTO auth_sessions (id, user_id, expires_at) VALUES ($1, $2, to_timestamp($3))",
-    [tokenId, user.id, payload.exp]
+    "INSERT INTO auth_sessions (id, user_id, expires_at, device_label, device_type, browser, ip_hash) VALUES ($1, $2, to_timestamp($3), $4, $5, $6, $7)",
+    [tokenId, user.id, payload.exp, sessionMetadata.deviceLabel, sessionMetadata.deviceType, sessionMetadata.browser, sessionMetadata.ipHash]
   );
   return token;
 }
