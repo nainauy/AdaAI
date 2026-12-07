@@ -5,15 +5,16 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Active branch: `feature/phase1-foundation`
-- Latest commit: `4ff2409b42acc32cedba1f59b56ef38730a188c0` — `build(api): package SQL migrations in runtime image`
+- Latest commit: `5fa51067650c5f740f5f1a52fc60e091d026b50d` — `test(api): cover ordered database migrations`
 - Previous verified baseline: `d77549320ec0502642d6ee2d0576087b154d7968`
 - Previous CI: [Run #84 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47813894361)
-- Current CI: [Run #91 — IN PROGRESS](https://github.com/nainauy/AdaAI/actions/runs/47836380220)
+- Previous CI: [Run #91 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47836380220)
+- Current CI: pending for migration-runner unit tests commit `5fa5106`
 
 ## Current status
 
 - Foundation API/unit/E2E and expanded Desktop/Mobile Browser QA were green on CI #84 (13 validation steps).
-- Formal ordered migration runner implementation has been committed; CI #91 is running. Do not mark this work accepted until CI #91 passes and migration behavior is reviewed.
+- Formal ordered migration runner implementation is committed; CI #91 passed (15 workflow steps). Focused migration-runner unit tests have now been added in commit `5fa5106`; wait for the new CI run before accepting the test coverage.
 - Migration runner uses a PostgreSQL session advisory lock, sorted numbered SQL files, one transaction per migration, a `schema_migrations` ledger, SHA-256 checksums, and rejects edits to already-applied migrations.
 - Added `002_password_hash.sql` and `005_auth_session_metadata.sql`; existing `001`, `003`, and `004` remain idempotent and are replay-safe for existing volumes.
 - API startup now delegates schema initialization to `migration-runner.ts`; API runtime image includes the SQL migration directory at `/app/migrations`.
@@ -35,10 +36,10 @@
 
 ## Immediate next actions
 
-1. Inspect CI Run #91 and fix any typecheck/build/API E2E/Playwright regression before proceeding.
-2. Add focused migration-runner tests: deterministic ordering, already-applied skip, checksum mismatch rejection, transactional rollback, and advisory-lock release on failure.
-3. Validate both fresh database initialization and upgrade of an existing database volume without deleting data; verify `schema_migrations` ledger contents.
-4. Once migration runner is green, proceed to email verification and password recovery using hashed, expiring, single-use tokens, rate limits, and an email-provider abstraction.
+1. Inspect the CI run triggered by commit `5fa5106`; fix any unit/typecheck/build/API E2E/Playwright regression.
+2. Migration-runner unit tests now cover deterministic ordering, already-applied skip, checksum mismatch rejection, transactional rollback, advisory-lock release on failure, and filename filtering.
+3. Validate fresh database initialization and upgrade of an existing database volume without deleting data; verify `schema_migrations` ledger contents. These runtime database scenarios are not yet proven by unit tests.
+4. Once migration runner is green and fresh/upgrade behavior is verified, proceed to email verification and password recovery using hashed, expiring, single-use tokens, rate limits, and an email-provider abstraction.
 5. Implement refresh-token rotation and reuse detection with lifecycle E2E tests.
 6. Add SSE streaming/cancellation, then complete production security, privacy, observability, backup/restore, and deployment-readiness review.
 
