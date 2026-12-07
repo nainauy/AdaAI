@@ -110,14 +110,14 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   const unauthenticated = await request("/api/v1/conversations");
   assert.equal(unauthenticated.status, 401);
 
-  const blockedChat = await request("/api/v1/chat/completions", a.cookie, {
+  const blockedChat = await request("/api/v1/chat/completions", secondCookie, {
     method: "POST",
     headers: { origin: "https://attacker.example" },
     body: JSON.stringify({ messages: [{ role: "user", content: "cross-origin attempt" }] })
   });
   assert.equal(blockedChat.status, 403, "cross-origin cookie-authenticated chat must be rejected");
 
-  const chatA = await request("/api/v1/chat/completions", a.cookie, {
+  const chatA = await request("/api/v1/chat/completions", secondCookie, {
     method: "POST",
     body: JSON.stringify({ messages: [{ role: "user", content: "hello from account A" }] })
   });
@@ -126,12 +126,12 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   assert.match(chatAData.choices?.[0]?.message?.content ?? "", /QA mock response: hello from account A/);
   assert.ok(chatAData.conversationId, "chat should return persisted conversation id");
 
-  const historyA = await request("/api/v1/conversations", a.cookie);
+  const historyA = await request("/api/v1/conversations", secondCookie);
   assert.equal(historyA.status, 200);
   const conversationsA = (await historyA.json()).conversations;
   assert.ok(conversationsA.some(c => c.id === chatAData.conversationId));
 
-  const messagesA = await request(`/api/v1/conversations/${chatAData.conversationId}/messages`, a.cookie);
+  const messagesA = await request(`/api/v1/conversations/${chatAData.conversationId}/messages`, secondCookie);
   assert.equal(messagesA.status, 200);
   const messageRows = (await messagesA.json()).messages;
   assert.deepEqual(messageRows.map(m => m.role), ["user", "assistant"]);
@@ -148,10 +148,10 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   const bCannotReadA = await request(`/api/v1/conversations/${chatAData.conversationId}/messages`, b.cookie);
   assert.equal(bCannotReadA.status, 404, "cross-account conversation access must be hidden");
 
-  const aCannotReadB = await request(`/api/v1/conversations/${chatBData.conversationId}/messages`, a.cookie);
+  const aCannotReadB = await request(`/api/v1/conversations/${chatBData.conversationId}/messages`, secondCookie);
   assert.equal(aCannotReadB.status, 404, "cross-account conversation access must be hidden");
 
-  const aListAgain = await request("/api/v1/conversations", a.cookie);
+  const aListAgain = await request("/api/v1/conversations", secondCookie);
   const aIds = (await aListAgain.json()).conversations.map(c => c.id);
   assert.ok(aIds.includes(chatAData.conversationId));
   assert.ok(!aIds.includes(chatBData.conversationId), "account A must not list account B conversations");
