@@ -5,8 +5,9 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Active branch: `feature/phase1-foundation`
-- Latest implementation commit: `3b5da435754cad0014e4538838d75cbe17a3086c` — registration email verification flow and consumer screens (CI pending)
-- Latest CI: [Email-auth API/UI validation — IN PROGRESS](https://github.com/nainauy/AdaAI/actions/runs/47868250067). Earlier migration baseline: [PostgreSQL 17 integration + full Phase 1 validation — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47863288796)
+- Latest implementation commit: `c9c6626fcd32a3d7bf78e96d2bb735203a2dcb2c` — email action token consumption guard tests added
+- Latest completed CI: [Run #116 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47868250067), validating commit `3b5da435754cad0014e4538838d75cbe17a3086c` (API unit/PostgreSQL migration integration, typecheck, build, Phase 1 E2E, desktop/mobile Playwright)
+- CI status for `c9c6626fcd32a3d7bf78e96d2bb735203a2dcb2c`: no workflow run/status is visible yet; verify before treating this test-only commit as green. Earlier migration baseline: [PostgreSQL 17 integration + full Phase 1 validation — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47863288796)
 - Previous verified baseline: `d77549320ec0502642d6ee2d0576087b154d7968`
 - Previous CI: [Run #84 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47813894361)
 - Previous CI: [Run #91 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47836380220)
@@ -40,13 +41,14 @@
 
 ## Immediate next actions
 
-1. Complete CI and add API/PostgreSQL integration tests for expired, reused, invalid, and valid email-action tokens; verify delivery-failure behavior and registration/resend flows.
-2. Implement refresh-token rotation and reuse detection with lifecycle E2E tests.
-3. Add SSE streaming/cancellation, then complete production security, privacy, observability, backup/restore, and deployment-readiness review.
+1. Verify CI for latest commit `c9c6626fcd32a3d7bf78e96d2bb735203a2dcb2c`; new unit coverage asserts token hashing, purpose scoping, atomic-consumption guards (`consumed_at IS NULL`, `expires_at > now()`), malformed-token short-circuit, and null results for expired/reused/unknown/wrong-purpose cases. These are mocked-client unit tests, not a substitute for PostgreSQL-backed lifecycle tests.
+2. Add PostgreSQL-backed API integration tests for valid, expired, reused, invalid, and wrong-purpose email-action tokens; verify delivery-failure behavior and registration/resend flows.
+3. Implement refresh-token rotation and reuse detection with lifecycle E2E tests.
+4. Add SSE streaming/cancellation, then complete production security, privacy, observability, backup/restore, and deployment-readiness review.
 
 ## Known gaps / constraints
 
-- Email verification and password recovery API/BFF/UI are implemented but full CI is pending. Resend requires `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `APP_BASE_URL`; no provider credentials are configured or committed. Login is not yet gated on `email_verified_at`; decide and test enforcement before production.
+- Email verification and password recovery API/BFF/UI are implemented. CI Run #116 passed for the implementation commit; the subsequent token-unit-test commit has not yet shown a workflow run/status. Resend requires `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `APP_BASE_URL`; no provider credentials are configured or committed. Login is not yet gated on `email_verified_at`; decide and test enforcement before production.
 - Refresh-token rotation/reuse detection is not implemented.
 - SSE streaming and cancellation are not implemented.
 - Production runtime/security/observability review remains.
