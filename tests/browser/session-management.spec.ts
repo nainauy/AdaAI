@@ -106,5 +106,5 @@ test("email authentication: recovery and verification screens expose safe states
 
   await page.goto("/reset-password");
   await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
-  await expect(page.getByRole("alert")).toContainText("Reset token is missing");
+  await expect(page.locator('p[role="alert"].error').filter({ hasText: "Reset token is missing" })).toBeVisible();
 });
