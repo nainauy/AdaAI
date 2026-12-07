@@ -54,3 +54,39 @@ test("mobile: session manager is reachable and fits a narrow viewport", async ({
   expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
   await expect(dialog.getByRole("button", { name: "Sign out all devices" })).toBeVisible();
 });
+
+
+test("desktop: sign out all devices revokes every browser session", async ({ page, browser }) => {
+  const address = email();
+  await register(page, address);
+
+  const secondContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const secondPage = await secondContext.newPage();
+  await secondPage.goto("/");
+  await secondPage.getByLabel("Email").fill(address);
+  await secondPage.getByLabel("Password").fill(password);
+  await secondPage.locator("form.auth-form").getByRole("button", { name: "Sign in" }).click();
+  await expect(secondPage.getByRole("textbox", { name: "Message AdaAI" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sessions" }).click();
+  const dialog = page.getByRole("dialog", { name: "Signed-in sessions" });
+  await expect(dialog.locator(".session-item")).toHaveCount(2);
+  await dialog.getByRole("button", { name: "Sign out all devices" }).click();
+
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await secondPage.reload();
+  await expect(secondPage.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await secondContext.close();
+});
+
+test("authentication: invalid password displays a safe error without creating a session", async ({ page }) => {
+  const address = email();
+  await register(page, address);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.getByLabel("Email").fill(address);
+  await page.getByLabel("Password").fill("Wrong-password-123!");
+  await page.locator("form.auth-form").getByRole("button", { name: "Sign in" }).click();
+
+  await expect(page.getByRole("alert")).toContainText("Email or password is incorrect.");
+  await expect(page.getByRole("textbox", { name: "Message AdaAI" })).toHaveCount(0);
+});
