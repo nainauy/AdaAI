@@ -5,10 +5,10 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Branch: `feature/phase1-foundation`
-- Latest implementation commit: `a6f9d358716274ff83133d7ee3754368d1e5cf0d`
-- CI baseline: [Run #47 — passed](https://github.com/nainauy/AdaAI/actions/runs/47795042538)
-- Security CI: [Run #50 — in progress](https://github.com/nainauy/AdaAI/actions/runs/47795979161)
-- Status: **FOUNDATION E2E PASSED; SAME-ORIGIN BFF PROTECTION IMPLEMENTED; SECURITY CI PENDING**
+- Latest implementation commit: `ac0783cea1a138a1de5bc4a5f9d483fc84cc1a64`
+- Last fully green baseline: [Run #49 — passed](https://github.com/nainauy/AdaAI/actions/runs/47795835352)
+- Recent failed security runs: [Run #50](https://github.com/nainauy/AdaAI/actions/runs/47795979161), [Run #51](https://github.com/nainauy/AdaAI/actions/runs/47796115496), [Run #52](https://github.com/nainauy/AdaAI/actions/runs/47797523345)
+- Status: **FOUNDATION BASELINE GREEN; ORIGIN GUARD FIXED; DISTRIBUTED AUTH RATE LIMIT IMPLEMENTED; LATEST CI VALIDATION REQUIRED**
 
 ## Completed implementation
 - Registration, login, chat completion, conversation persistence/history, and account isolation.
@@ -21,35 +21,41 @@
   - `DELETE /v1/auth/sessions/:sessionId` revokes one active session owned by the caller.
   - `POST /v1/auth/sessions/revoke-all` revokes all active sessions, including the current session.
 - Web BFF session endpoints and Session Management UI are implemented, including current-device indicator, single-session revoke, revoke-all, and mobile layout.
-- Session listing opportunistically prunes rows expired for more than 30 days; scheduled cleanup is still needed.
-- Same-Origin guard added at `apps/web/src/lib/security/origin.ts`; cookie-authenticated BFF mutations reject foreign/invalid Origin values.
-- Same-Origin guard covers login, registration, logout, session revoke, revoke-all, chat completion, and conversation creation.
-- `APP_ORIGIN` supports comma-separated canonical browser origins for production/reverse-proxy deployments. Production rejects mutation requests with no Origin header; development/test permits missing Origin for non-browser tooling.
-- E2E tests now assert that foreign-origin registration and chat requests return HTTP 403.
+- Same-Origin guard at `apps/web/src/lib/security/origin.ts` protects login, registration, logout, session revoke, revoke-all, chat completion, and conversation creation.
+- Same-Origin guard compares browser Origin to incoming Host and forwarded protocol, not an internal Docker hostname; `APP_ORIGIN` supports comma-separated canonical origins.
+- Production rejects cookie-mutation requests without Origin. API Gateway Bearer-token endpoints remain independent and do not require browser Origin.
+- Distributed rate limiting is implemented with PostgreSQL atomic `INSERT .. ON CONFLICT`, shared across API replicas:
+  - Registration: 10 requests per IP per hour.
+  - Login: 30 requests per IP per 15 minutes and 10 attempts per normalized email per 15 minutes.
+  - Rejections return HTTP 429 and `Retry-After`.
+  - IP/email bucket identifiers are SHA-256 hashed with `RATE_LIMIT_HASH_SECRET` or `JWT_SECRET`; keep the chosen secret identical across replicas.
+  - Migration: `database/schema/004_rate_limit_buckets.sql`; compatibility creation is also in `initializeDatabase()`.
+- `TRUSTED_PROXY_CIDRS` optionally configures explicit trusted proxy CIDRs so Fastify can resolve client IP correctly. Do not enable blanket `trustProxy=true`; configure only known proxy networks.
+- Unit tests for the shared rate-limit decision helper are in `services/api-gateway/test/rate-limit.test.ts`.
+- E2E now covers proxy-host-aware same-origin registration, cross-origin rejection, and account login throttling.
 
-## CI status
-- Run #47 on `bd3b174ad82c4434650b69ce7874289a44e0ae06`: passed Compose validation, API unit tests, typecheck, build, isolated Docker startup, and Phase 1 E2E tests.
-- Run #50 on `a6f9d358716274ff83133d7ee3754368d1e5cf0d`: API unit tests and TypeScript typecheck passed; build was in progress at last check; Docker E2E still pending.
-- Run #49 was triggered by the intermediate helper commit and is not the final security implementation validation.
-- Do not report the new Origin-protection E2E tests as passed until Run #50 completes successfully.
+## CI status and known failures
+- Run #47: baseline passed before the Same-Origin change.
+- Run #49: intermediate Origin-helper-only commit passed.
+- Run #50 and #51: E2E failed because Origin guard compared browser Origin with internal Docker host `web:3000`; valid registration received HTTP 403. Corrected by using incoming Host and forwarded protocol.
+- Run #52: unit tests passed, but TypeScript typecheck found a syntax error in the chat route generic introduced during rate-limit integration. Corrected in commit `ac0783cea1a138a1de5bc4a5f9d483fc84cc1a64`.
+- Do not report corrected Origin E2E or new rate-limit E2E as passed until CI on latest branch head completes successfully.
 
 ## Immediate next actions
-1. Recheck Run #50 and inspect logs if build or E2E fails; fix and rerun.
-2. Add shared/distributed rate limiting for registration/login. Prefer PostgreSQL atomic upsert or an existing shared store; do not ship process-local in-memory limits as production protection.
-3. Add scheduled retention cleanup for expired/revoked sessions.
-4. Add device metadata (user-agent, IP, friendly device label) to session records and UI.
-5. Add browser UX tests for desktop/mobile, including session revoke flows.
-6. Add password recovery and email verification after abuse controls are in place.
-7. Complete production security/observability review.
+1. Verify CI on latest branch HEAD `ac0783c`; fix any TypeScript/build/E2E failures and rerun.
+2. Add scheduled cleanup for expired `rate_limit_buckets` and expired/revoked sessions; current session cleanup is opportunistic only.
+3. Add device metadata (user-agent, IP, friendly device label) to session records and UI.
+4. Add browser UX tests for desktop/mobile, including session revoke flows.
+5. Add password recovery and email verification after abuse controls are stable.
+6. Complete production security/observability review.
 
 ## Known gaps / constraints
-- Distributed rate limiting is not implemented.
-- Origin protection is applied to browser BFF mutation routes; API Gateway bearer-token endpoints remain independent and do not require browser Origin headers.
+- Rate-limit bucket retention cleanup is not yet scheduled; the table has an expiry index.
 - Session rows currently show ID/timestamps; user-agent, IP address and friendly device metadata are not captured.
-- Refresh-token lifecycle.
-- Scheduled session cleanup; current cleanup is opportunistic.
-- Password recovery and email verification.
-- Browser UX tests and production runtime/security/observability review.
+- Refresh-token lifecycle is not implemented.
+- Session cleanup currently occurs opportunistically when sessions are listed.
+- Password recovery and email verification are not implemented.
+- Browser UX tests and production runtime/security/observability review remain.
 - GitHub Runner / Cloudflare Runner integration is deferred; continue using GitHub Actions hosted CI.
 - Do not merge to main or deploy production without explicit instruction.
 
@@ -63,11 +69,14 @@ git log -8 --oneline
 
 ## Relevant files
 - `services/api-gateway/src/auth.ts`
+- `services/api-gateway/src/rate-limit.ts`
 - `services/api-gateway/test/auth.test.ts`
+- `services/api-gateway/test/rate-limit.test.ts`
 - `services/api-gateway/src/validation.ts`
 - `services/api-gateway/src/index.ts`
 - `services/api-gateway/src/db.ts`
 - `database/schema/003_auth_sessions.sql`
+- `database/schema/004_rate_limit_buckets.sql`
 - `apps/web/src/lib/security/origin.ts`
 - `apps/web/src/app/api/v1/auth/sessions/route.ts`
 - `apps/web/src/app/api/v1/auth/sessions/[sessionId]/route.ts`
