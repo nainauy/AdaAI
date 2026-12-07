@@ -2,7 +2,7 @@ import Fastify from "fastify";
 import bcrypt from "bcryptjs";
 import { pool, initializeDatabase } from "./db.js";
 import { authenticate, issueToken, type AuthUser } from "./auth.js";
-import { parseRegisterInput, parseLoginInput, parseConversationTitle, parseChatInput } from "./validation.js";
+import { parseRegisterInput, parseLoginInput, parseConversationTitle, parseChatInput, parseSessionId } from "./validation.js";
 const app = Fastify({ logger: true, bodyLimit: 1024 * 1024 });
 const port = Number(process.env.API_GATEWAY_PORT ?? 4000);
 const modelGateway = process.env.MODEL_GATEWAY_URL ?? "http://localhost:4100";
@@ -24,6 +24,31 @@ app.get("/v1/auth/me",{preHandler:authenticate},async request=>({user:request.au
 app.post("/v1/auth/logout",{preHandler:authenticate},async request=>{
   await pool.query("UPDATE auth_sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",[request.authTokenId,request.authUser!.id]);
   return { ok: true };
+});
+app.get("/v1/auth/sessions",{preHandler:authenticate},async request=>{
+  await pool.query("DELETE FROM auth_sessions WHERE expires_at < now() - interval '30 days'");
+  const result=await pool.query(
+    "SELECT id, created_at, expires_at, (id = $2) AS is_current FROM auth_sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() ORDER BY created_at DESC",
+    [request.authUser!.id,request.authTokenId]
+  );
+  return {sessions:result.rows};
+});
+app.delete<{Params:{sessionId:string}}>("/v1/auth/sessions/:sessionId",{preHandler:authenticate},async(request,reply)=>{
+  const sessionId=parseSessionId(request.params.sessionId);
+  if(!sessionId)return reply.code(400).send({error:{message:"A valid session ID is required."}});
+  const result=await pool.query(
+    "UPDATE auth_sessions SET revoked_at=now() WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at > now() RETURNING id",
+    [sessionId,request.authUser!.id]
+  );
+  if(!result.rowCount)return reply.code(404).send({error:{message:"Active session not found."}});
+  return {ok:true,revokedSessionId:sessionId};
+});
+app.post("/v1/auth/sessions/revoke-all",{preHandler:authenticate},async request=>{
+  const result=await pool.query(
+    "UPDATE auth_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL AND expires_at > now() RETURNING id",
+    [request.authUser!.id]
+  );
+  return {ok:true,revokedCount:result.rowCount ?? result.rows.length};
 });
 app.post<{Body:{title?:string}}>("/v1/conversations",{preHandler:authenticate},async(request,reply)=>{const title=parseConversationTitle(request.body);if(!title)return reply.code(400).send({error:{message:"Title must be a string of 200 characters or fewer."}});const r=await pool.query("INSERT INTO conversations(user_id,title) VALUES($1,$2) RETURNING id,title,created_at,updated_at",[request.authUser!.id,title]);return reply.code(201).send({conversation:r.rows[0]});});
 app.get("/v1/conversations",{preHandler:authenticate},async request=>{const r=await pool.query("SELECT id,title,created_at,updated_at FROM conversations WHERE user_id=$1 AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 100",[request.authUser!.id]);return {conversations:r.rows};});

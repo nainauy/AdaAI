@@ -1,7 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseRegisterInput, parseLoginInput, parseConversationTitle, parseChatInput } from "../src/validation.js";
+import { parseRegisterInput, parseLoginInput, parseConversationTitle, parseChatInput, parseSessionId } from "../src/validation.js";
 
+test("session ID accepts UUIDs and rejects malformed values", () => {
+  const id = "9d3a9d15-3aef-4cc4-a8d0-49c35e8d4e11";
+  assert.equal(parseSessionId(id), id);
+  assert.equal(parseSessionId("not-a-uuid"), null);
+  assert.equal(parseSessionId(""), null);
+  assert.equal(parseSessionId(null), null);
+  assert.equal(parseSessionId(42), null);
+});
 test("registration accepts normalized valid credentials", () => {
   assert.deepEqual(parseRegisterInput({ email: "  Ada@Example.com ", password: "long-enough-password", displayName: " Ada " }), { email: "ada@example.com", password: "long-enough-password", displayName: "Ada" });
 });

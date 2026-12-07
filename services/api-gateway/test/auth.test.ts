@@ -1,11 +1,14 @@
-import test from "node:test";
+import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { SignJWT } from "jose";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
 process.env.JWT_SECRET ??= "adaai-unit-test-secret-with-at-least-32-characters";
 
-const { authenticate } = await import("../src/auth.js");
+let authenticate: (typeof import("../src/auth.js"))["authenticate"];
+before(async () => {
+  ({ authenticate } = await import("../src/auth.js"));
+});
 const secret = new TextEncoder().encode(process.env.JWT_SECRET);
 
 async function token(options: { sub?: string; jti?: string; expiresAt?: number } = {}): Promise<string> {
