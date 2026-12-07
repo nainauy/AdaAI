@@ -5,18 +5,27 @@ import { randomUUID } from "node:crypto";
 const base = process.env.ADAAI_BASE_URL ?? "http://127.0.0.1:3000";
 const healthUrl = process.env.ADAAI_API_HEALTH_URL ?? "http://127.0.0.1:4000/health";
 const email = suffix => `qa+${randomUUID()}-${suffix}@example.test`;
-async function waitForApp() {
-  let last;
-  for (let i = 0; i < 60; i++) {
+
+async function waitForEndpoint(name, url, { attempts = 60, intervalMs = 2000 } = {}) {
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      const response = await fetch(healthUrl, { signal: AbortSignal.timeout(2000) });
-      if (response.ok) return;
-      last = new Error(`API health returned HTTP ${response.status}`);
-    } catch (error) { last = error; }
-    await new Promise(resolve => setTimeout(resolve, 2000));
+      const response = await fetch(url, { signal: AbortSignal.timeout(3000), redirect: "manual" });
+      if (response.status < 500) return;
+      lastError = new Error(`${name} returned HTTP ${response.status}`);
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < attempts) await new Promise(resolve => setTimeout(resolve, intervalMs));
   }
-  throw last ?? new Error("Web app did not become ready");
+  throw new Error(`${name} did not become ready at ${url} after ${attempts} attempts: ${lastError?.cause?.message ?? lastError?.message ?? "unknown error"}`);
 }
+
+async function waitForApp() {
+  await waitForEndpoint("API Gateway", healthUrl);
+  await waitForEndpoint("Web application", base);
+}
+
 async function register(address) {
   const response = await fetch(`${base}/api/v1/auth/register`, {
     method: "POST", headers: { "content-type": "application/json" },
@@ -36,7 +45,7 @@ async function request(path, cookie, options = {}) {
   });
 }
 
-test("Phase 1 account, chat persistence, and tenant-isolation E2E", { timeout: 180000 }, async () => {
+test("Phase 1 account, chat persistence, and tenant-isolation E2E", { timeout: 240000 }, async () => {
   await waitForApp();
 
   const aEmail = email("a");
