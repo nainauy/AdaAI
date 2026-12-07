@@ -4,13 +4,14 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import pg from "pg";
+import type { PoolClient } from "pg";
 import { runMigrations } from "../src/migration-runner.js";
 
 const databaseUrl = process.env.MIGRATION_TEST_DATABASE_URL;
 const migrationsDir = process.env.DB_MIGRATIONS_DIR ?? resolve(process.cwd(), "../../database/schema");
 const { Pool } = pg;
 
-async function withIsolatedSchema(run: (client: pg.PoolClient) => Promise<void>): Promise<void> {
+async function withIsolatedSchema(run: (client: PoolClient) => Promise<void>): Promise<void> {
   if (!databaseUrl) throw new Error("MIGRATION_TEST_DATABASE_URL is required for migration integration tests");
   const pool = new Pool({ connectionString: databaseUrl, max: 1 });
   const schema = `migration_test_${randomUUID().replaceAll("-", "")}`;
@@ -27,7 +28,7 @@ async function withIsolatedSchema(run: (client: pg.PoolClient) => Promise<void>)
   }
 }
 
-test("fresh PostgreSQL database applies every migration and records the ledger", async () => {
+test("fresh PostgreSQL database applies every migration and records the ledger", { skip: !databaseUrl }, async () => {
   await withIsolatedSchema(async client => {
     await runMigrations(client);
     const ledger = await client.query<{ version: string; checksum: string }>(
@@ -61,7 +62,7 @@ test("fresh PostgreSQL database applies every migration and records the ledger",
   });
 });
 
-test("upgrade of a legacy baseline preserves existing user data and applies only pending migrations", async () => {
+test("upgrade of a legacy baseline preserves existing user data and applies only pending migrations", { skip: !databaseUrl }, async () => {
   await withIsolatedSchema(async client => {
     const baseline = await readFile(resolve(migrationsDir, "001_initial.sql"), "utf8");
     await client.query(baseline);
