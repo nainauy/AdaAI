@@ -16,7 +16,7 @@ export async function POST(request: Request) {
         headers: retryAfter ? { "Retry-After": retryAfter } : undefined
       });
     }
-    const response = NextResponse.json({ user: data.user }, { status: upstream.status });
+    const response = NextResponse.json({ user: data.user, emailVerificationPending: data.emailVerificationPending === true }, { status: upstream.status });
     response.cookies.set("adaai_access_token", data.accessToken, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 7 });
     return response;
   } catch { return NextResponse.json({ error: { message: "AdaAI services are temporarily unavailable." } }, { status: 502 }); }

@@ -45,9 +45,29 @@ app.get("/health", async (_request, reply) => { try { await pool.query("SELECT 1
 
 app.post<{Body:{email?:string;password?:string;displayName?:string}}>("/v1/auth/register",async(request,reply)=>{
  if(!await enforceRateLimit(request,reply,"register:ip",request.ip,10,3600))return;
- const input=parseRegisterInput(request.body);if(!input)return reply.code(400).send({error:{message:"Enter a valid email, a password of 12–128 characters, and a name of at most 100 characters."}});const {email,password,displayName}=input;
- try{const hash=await bcrypt.hash(password,12);const r=await pool.query("INSERT INTO users(email,display_name,auth_provider,password_hash) VALUES($1,$2,'password',$3) RETURNING id,email,display_name",[email,displayName,hash]);const row=r.rows[0] as {id:string;email:string;display_name:string|null};const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};return reply.code(201).send({user,accessToken:await issueToken(user, { userAgent: request.headers["user-agent"], ip: request.ip }),tokenType:"Bearer"});}
- catch(error){if((error as {code?:string}).code==="23505")return reply.code(409).send({error:{message:"An account with this email already exists."}});request.log.error(error);return reply.code(503).send({error:{message:"Account service is temporarily unavailable."}});}
+ const input=parseRegisterInput(request.body);
+ if(!input)return reply.code(400).send({error:{message:"Enter a valid email, a password of 12–128 characters, and a name of at most 100 characters."}});
+ const {email,password,displayName}=input;
+ const client=await pool.connect();
+ let row:{id:string;email:string;display_name:string|null};
+ let verificationToken:string;
+ try {
+  const hash=await bcrypt.hash(password,12);
+  await client.query("BEGIN");
+  const created=await client.query("INSERT INTO users(email,display_name,auth_provider,password_hash) VALUES($1,$2,'password',$3) RETURNING id,email,display_name",[email,displayName,hash]);
+  row=created.rows[0] as {id:string;email:string;display_name:string|null};
+  verificationToken=await issueEmailActionToken(client,row.id,"verify_email",1800);
+  await client.query("COMMIT");
+ } catch(error) {
+  await client.query("ROLLBACK");
+  if((error as {code?:string}).code==="23505")return reply.code(409).send({error:{message:"An account with this email already exists."}});
+  request.log.error({err:error},"Account registration failed");
+  return reply.code(503).send({error:{message:"Account service is temporarily unavailable."}});
+ } finally { client.release(); }
+ try { await deliverActionEmail(row.email,"verify_email",verificationToken); }
+ catch(error) { request.log.warn({err:error},"Verification email delivery unavailable"); }
+ const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};
+ return reply.code(201).send({user,emailVerificationPending:true,accessToken:await issueToken(user,{userAgent:request.headers["user-agent"],ip:request.ip}),tokenType:"Bearer"});
 });
 
 app.post<{Body:{email?:string;password?:string}}>("/v1/auth/login",async(request,reply)=>{
