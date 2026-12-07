@@ -55,7 +55,6 @@ test("mobile: session manager is reachable and fits a narrow viewport", async ({
   await expect(dialog.getByRole("button", { name: "Sign out all devices" })).toBeVisible();
 });
 
-
 test("desktop: sign out all devices revokes every browser session", async ({ page, browser }) => {
   const address = email();
   await register(page, address);
@@ -87,6 +86,6 @@ test("authentication: invalid password displays a safe error without creating a 
   await page.getByLabel("Password").fill("Wrong-password-123!");
   await page.locator("form.auth-form").getByRole("button", { name: "Sign in" }).click();
 
-  await expect(page.getByRole("alert")).toContainText("Email or password is incorrect.");
+  await expect(page.locator('p[role="alert"].error')).toContainText("Email or password is incorrect.");
   await expect(page.getByRole("textbox", { name: "Message AdaAI" })).toHaveCount(0);
 });
