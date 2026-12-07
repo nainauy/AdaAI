@@ -5,10 +5,10 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Branch: `feature/phase1-foundation`
-- Latest implementation commit: `62153e156945c0632635c2114129076a99d53ded`
-- Last fully green baseline: [Run #49 — passed](https://github.com/nainauy/AdaAI/actions/runs/47795835352)
+- Latest implementation commit before retention cleanup: `62153e156945c0632635c2114129076a99d53ded`
+- Latest fully green CI: [Run #55 — passed](https://github.com/nainauy/AdaAI/actions/runs/47799937127)
 - Recent failed security runs: [Run #50](https://github.com/nainauy/AdaAI/actions/runs/47795979161), [Run #51](https://github.com/nainauy/AdaAI/actions/runs/47796115496), [Run #52](https://github.com/nainauy/AdaAI/actions/runs/47797523345)
-- Status: **FOUNDATION BASELINE GREEN; ORIGIN GUARD FIXED; DISTRIBUTED AUTH RATE LIMIT IMPLEMENTED; RETRY-AFTER BFF HEADER FIX COMMITTED; CI VALIDATION PENDING**
+- Status: **FOUNDATION BASELINE GREEN; ORIGIN GUARD FIXED; DISTRIBUTED AUTH RATE LIMIT IMPLEMENTED; RETRY-AFTER BFF HEADER FIX VERIFIED; RETENTION CLEANUP IMPLEMENTED; CLEANUP CI PENDING**
 
 ## Completed implementation
 - Registration, login, chat completion, conversation persistence/history, and account isolation.
@@ -41,19 +41,20 @@
 - Run #52: unit tests passed, but TypeScript typecheck found a syntax error in the chat route generic introduced during rate-limit integration. Corrected in commit `ac0783cea1a138a1de5bc4a5f9d483fc84cc1a64`.
 - Runs #53 and #54: unit tests, typecheck, build and E2E environment startup passed; E2E failed at the final rate-limit assertion because the Web BFF login route did not forward the upstream `Retry-After` header.
 - Root cause: API Gateway correctly returned `Retry-After` on HTTP 429, but `apps/web/src/app/api/v1/auth/login/route.ts` and `register/route.ts` created new NextResponse objects without copying that header.
-- Fixed both BFF routes to forward `Retry-After` on non-2xx responses in commit `62153e156945c0632635c2114129076a99d53ded`. Await CI on this commit before claiming E2E passes.
-- Do not report corrected Origin E2E or new rate-limit E2E as passed until CI on latest branch head completes successfully.
+- Fixed both BFF routes to forward `Retry-After` on non-2xx responses in commit `62153e156945c0632635c2114129076a99d53ded`.
+- Run #55 (`47799937127`) on that implementation commit passed every step: Compose validation, API Gateway tests, workspace typecheck/build, Phase 1 E2E, and environment cleanup.
 
 ## Immediate next actions
-1. Verify CI on latest branch HEAD `62153e1`; confirm the BFF forwards `Retry-After` and E2E passes.
-2. Add scheduled cleanup for expired `rate_limit_buckets` and expired/revoked sessions; current session cleanup is opportunistic only.
-3. Add device metadata (user-agent, IP, friendly device label) to session records and UI.
-4. Add browser UX tests for desktop/mobile, including session revoke flows.
-5. Add password recovery and email verification after abuse controls are stable.
-6. Complete production security/observability review.
+1. Run CI for the new retention-cleanup implementation and resolve any failures.
+2. Add device metadata (user-agent, IP, friendly device label) to session records and UI.
+3. Add browser UX tests for desktop/mobile, including session revoke flows.
+4. Add password recovery and email verification after abuse controls are stable.
+5. Complete production security/observability review.
 
 ## Known gaps / constraints
-- Rate-limit bucket retention cleanup is not yet scheduled; the table has an expiry index.
+- Retention cleanup is implemented in the API Gateway process: immediate run on startup, then every six hours by default; interval can be overridden with `RETENTION_CLEANUP_INTERVAL_MS` (minimum 60 seconds).
+- A PostgreSQL transaction-scoped advisory lock ensures only one replica performs cleanup at a time.
+- Rate-limit buckets are retained for one day after expiry; expired or revoked sessions are retained for at least 30 days. Active sessions are not deleted.
 - Session rows currently show ID/timestamps; user-agent, IP address and friendly device metadata are not captured.
 - Refresh-token lifecycle is not implemented.
 - Session cleanup currently occurs opportunistically when sessions are listed.
@@ -73,6 +74,8 @@ git log -8 --oneline
 ## Relevant files
 - `services/api-gateway/src/auth.ts`
 - `services/api-gateway/src/rate-limit.ts`
+- `services/api-gateway/src/retention-cleanup.ts`
+- `services/api-gateway/test/retention-cleanup.test.ts`
 - `services/api-gateway/test/auth.test.ts`
 - `services/api-gateway/test/rate-limit.test.ts`
 - `services/api-gateway/src/validation.ts`

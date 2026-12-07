@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { pool, initializeDatabase } from "./db.js";
 import { authenticate, issueToken, type AuthUser } from "./auth.js";
 import { consumeRateLimit } from "./rate-limit.js";
+import { startRetentionCleanup } from "./retention-cleanup.js";
 import { parseRegisterInput, parseLoginInput, parseConversationTitle, parseChatInput, parseSessionId } from "./validation.js";
 
 const trustedProxyCidrs = (process.env.TRUSTED_PROXY_CIDRS ?? "").split(",").map(value => value.trim()).filter(Boolean);
@@ -97,6 +98,7 @@ app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"as
   const client=await pool.connect();let savedConversationId=conversationId;try{await client.query("BEGIN");if(!savedConversationId){const created=await client.query("INSERT INTO conversations(user_id,title) VALUES($1,$2) RETURNING id",[request.authUser!.id,lastUser.content.trim().slice(0,80)||"New conversation"]);savedConversationId=created.rows[0].id;}else{await client.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 FOR UPDATE",[savedConversationId,request.authUser!.id]);}await client.query("INSERT INTO messages(conversation_id,role,content) VALUES($1,'user',$2),($1,'assistant',$3)",[savedConversationId,lastUser.content,answer]);await client.query("UPDATE conversations SET updated_at=now() WHERE id=$1",[savedConversationId]);await client.query("COMMIT");}catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}return {...payload,conversationId:savedConversationId};
  }catch(error){request.log.error(error);return reply.code(502).send({error:{message:"AdaAI could not complete or save this response. Please try again."}});}
 });
-app.addHook("onClose",async()=>{await pool.end();});
-async function start(){await initializeDatabase();await app.listen({port,host:"0.0.0.0"});}
+let stopRetentionCleanup: (() => void) | undefined;
+app.addHook("onClose",async()=>{stopRetentionCleanup?.();await pool.end();});
+async function start(){await initializeDatabase();stopRetentionCleanup=startRetentionCleanup(pool);await app.listen({port,host:"0.0.0.0"});}
 start().catch(error=>{app.log.error(error);process.exit(1);});
