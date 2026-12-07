@@ -59,7 +59,7 @@ test("PostgreSQL rejects expired and malformed email action tokens", { skip: !da
   await withIsolatedSchema(async (_pool, client) => {
     const userId = await createUser(client);
     const token = await issueEmailActionToken(client, userId, "password_reset", 1800);
-    await client.query("UPDATE email_action_tokens SET expires_at=now()-interval '1 second' WHERE token_hash=$1", [hashEmailActionToken(token)]);
+    await client.query("UPDATE email_action_tokens SET created_at=now()-interval '2 seconds', expires_at=now()-interval '1 second' WHERE token_hash=$1", [hashEmailActionToken(token)]);
     assert.equal(await consumeEmailActionToken(client, token, "password_reset"), null);
     assert.equal(await consumeEmailActionToken(client, "invalid", "password_reset"), null);
   });
