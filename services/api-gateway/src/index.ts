@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import bcrypt from "bcryptjs";
 import { pool, initializeDatabase } from "./db.js";
 import { authenticate, issueToken, type AuthUser } from "./auth.js";
+import { parseRegisterInput, parseLoginInput, parseConversationTitle, parseChatInput } from "./validation.js";
 const app = Fastify({ logger: true, bodyLimit: 1024 * 1024 });
 const port = Number(process.env.API_GATEWAY_PORT ?? 4000);
 const modelGateway = process.env.MODEL_GATEWAY_URL ?? "http://localhost:4100";
@@ -14,19 +15,19 @@ app.post<{Body:{email?:string;password?:string;displayName?:string}}>("/v1/auth/
  catch(error){if((error as {code?:string}).code==="23505")return reply.code(409).send({error:{message:"An account with this email already exists."}});request.log.error(error);return reply.code(503).send({error:{message:"Account service is temporarily unavailable."}});}
 });
 app.post<{Body:{email?:string;password?:string}}>("/v1/auth/login",async(request,reply)=>{
- const email=request.body?.email?.trim().toLowerCase(),password=request.body?.password;if(!email||typeof password!=="string")return reply.code(400).send({error:{message:"Email and password are required."}});
+ const input=parseLoginInput(request.body);if(!input)return reply.code(400).send({error:{message:"Enter a valid email and password."}});const {email,password}=input;
  const r=await pool.query("SELECT id,email,display_name,password_hash FROM users WHERE lower(email)=lower($1) AND auth_provider='password' LIMIT 1",[email]);const row=r.rows[0] as {id:string;email:string;display_name:string|null;password_hash:string}|undefined;
  if(!row||!await bcrypt.compare(password,row.password_hash))return reply.code(401).send({error:{message:"Email or password is incorrect."}});
  const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};return {user,accessToken:await issueToken(user),tokenType:"Bearer"};
 });
 app.get("/v1/auth/me",{preHandler:authenticate},async request=>({user:request.authUser}));
-app.post<{Body:{title?:string}}>("/v1/conversations",{preHandler:authenticate},async(request,reply)=>{const title=request.body?.title?.trim()||"New conversation";if(title.length>200)return reply.code(400).send({error:{message:"Title must be 200 characters or fewer."}});const r=await pool.query("INSERT INTO conversations(user_id,title) VALUES($1,$2) RETURNING id,title,created_at,updated_at",[request.authUser!.id,title]);return reply.code(201).send({conversation:r.rows[0]});});
+app.post<{Body:{title?:string}}>("/v1/conversations",{preHandler:authenticate},async(request,reply)=>{const title=parseConversationTitle(request.body);if(!title)return reply.code(400).send({error:{message:"Title must be a string of 200 characters or fewer."}});const r=await pool.query("INSERT INTO conversations(user_id,title) VALUES($1,$2) RETURNING id,title,created_at,updated_at",[request.authUser!.id,title]);return reply.code(201).send({conversation:r.rows[0]});});
 app.get("/v1/conversations",{preHandler:authenticate},async request=>{const r=await pool.query("SELECT id,title,created_at,updated_at FROM conversations WHERE user_id=$1 AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 100",[request.authUser!.id]);return {conversations:r.rows};});
 app.get<{Params:{id:string}}>("/v1/conversations/:id/messages",{preHandler:authenticate},async(request,reply)=>{const own=await pool.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 AND archived_at IS NULL",[request.params.id,request.authUser!.id]);if(!own.rowCount)return reply.code(404).send({error:{message:"Conversation not found."}});const r=await pool.query("SELECT id,role,content,created_at FROM messages WHERE conversation_id=$1 AND role IN ('user','assistant') ORDER BY created_at ASC LIMIT 500",[request.params.id]);return {messages:r.rows};});
 app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"assistant";content:string}>}}>("/v1/chat/completions",{preHandler:authenticate},async(request,reply)=>{
- const messages=request.body?.messages,conversationId=request.body?.conversationId;
- if(!Array.isArray(messages)||messages.length===0||messages.length>100||messages.some(m=>!m||!["system","user","assistant"].includes(m.role)||typeof m.content!=="string"||m.content.length>20000))return reply.code(400).send({error:{message:"Provide 1–100 valid messages with text content (maximum 20,000 characters each)."}});
- const lastUser=[...messages].reverse().find(m=>m.role==="user");if(!lastUser)return reply.code(400).send({error:{message:"At least one user message is required."}});
+ const input=parseChatInput(request.body);if(!input)return reply.code(400).send({error:{message:"Provide 1–100 valid messages, a user message, and a valid conversation ID (maximum 20,000 characters per message)."}});
+ const {messages,conversationId}=input;
+ const lastUser=[...messages].reverse().find(m=>m.role==="user")!;
  if(conversationId){const own=await pool.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 AND archived_at IS NULL",[conversationId,request.authUser!.id]);if(!own.rowCount)return reply.code(404).send({error:{message:"Conversation not found."}});}
  try{
   const upstream=await fetch(`${modelGateway}/internal/chat/completions`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({messages}),signal:AbortSignal.timeout(60000)});

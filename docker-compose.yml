@@ -17,7 +17,7 @@ services:
       postgres: { condition: service_healthy }
   model-gateway:
     build: { context: ., dockerfile: services/model-gateway/Dockerfile }
-    ports: ["4100:4100"]
+    expose: ["4100"]
     environment:
       MODEL_GATEWAY_PORT: 4100
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
