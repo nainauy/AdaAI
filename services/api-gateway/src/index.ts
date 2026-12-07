@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 import { pool, initializeDatabase } from "./db.js";
 import { authenticate, issueToken, type AuthUser } from "./auth.js";
 import { consumeRateLimit } from "./rate-limit.js";
+import { issueEmailActionToken, consumeEmailActionToken } from "./email-tokens.js";
+import { createEmailSenderFromEnvironment } from "./email-delivery.js";
 import { startRetentionCleanup } from "./retention-cleanup.js";
 import { parseRegisterInput, parseLoginInput, parseConversationTitle, parseChatInput, parseSessionId } from "./validation.js";
 
@@ -56,6 +58,101 @@ app.post<{Body:{email?:string;password?:string}}>("/v1/auth/login",async(request
  const r=await pool.query("SELECT id,email,display_name,password_hash FROM users WHERE lower(email)=lower($1) AND auth_provider='password' LIMIT 1",[email]);const row=r.rows[0] as {id:string;email:string;display_name:string|null;password_hash:string}|undefined;
  if(!row||!await bcrypt.compare(password,row.password_hash))return reply.code(401).send({error:{message:"Email or password is incorrect."}});
  const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};return {user,accessToken:await issueToken(user, { userAgent: request.headers["user-agent"], ip: request.ip }),tokenType:"Bearer"};
+});
+
+
+const genericEmailResponse = { message: "If the account is eligible, instructions will be sent to the registered email address." };
+const emailPattern = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+function actionUrl(path: string, token: string): string {
+  const base = (process.env.APP_BASE_URL ?? "http://localhost:3000").replace(/\\/$/, "");
+  return `${base}/${path}?token=${encodeURIComponent(token)}`;
+}
+async function deliverActionEmail(to: string, purpose: "verify_email" | "password_reset", token: string): Promise<void> {
+  const verify = purpose === "verify_email";
+  const url = actionUrl(verify ? "verify-email" : "reset-password", token);
+  const subject = verify ? "Verify your AdaAI email" : "Reset your AdaAI password";
+  const action = verify ? "Verify email" : "Reset password";
+  const text = `Use this one-time link to ${verify ? "verify your email address" : "reset your password"}: ${url}\\n\\nThis link expires in 30 minutes. If you did not request this, you can ignore this email.`;
+  const html = `<p>Use the link below to ${verify ? "verify your AdaAI email address" : "reset your AdaAI password"}.</p><p><a href="${url}">${action}</a></p><p>This one-time link expires in 30 minutes. If you did not request this, you can ignore this email.</p>`;
+  await createEmailSenderFromEnvironment()({ to, subject, html, text });
+}
+app.post<{Body:{token?:string}}>( "/v1/auth/email/verify", async (request, reply) => {
+  if (!await enforceRateLimit(request, reply, "email-verify:ip", request.ip, 30, 3600)) return;
+  const token = request.body?.token;
+  if (typeof token !== "string" || token.length < 32 || token.length > 128) return reply.code(400).send({ error: { message: "This verification link is invalid or has expired." } });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const userId = await consumeEmailActionToken(client, token, "verify_email");
+    if (!userId) { await client.query("ROLLBACK"); return reply.code(400).send({ error: { message: "This verification link is invalid or has expired." } }); }
+    const updated = await client.query("UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()), updated_at = now() WHERE id = $1 RETURNING id", [userId]);
+    if (!updated.rowCount) { await client.query("ROLLBACK"); return reply.code(400).send({ error: { message: "This verification link is invalid or has expired." } }); }
+    await client.query("COMMIT");
+    return { ok: true, message: "Email address verified." };
+  } catch (error) { await client.query("ROLLBACK"); request.log.error({ err: error }, "Email verification failed"); return reply.code(503).send({ error: { message: "Email verification is temporarily unavailable." } }); }
+  finally { client.release(); }
+});
+app.post<{Body:{email?:string}}>( "/v1/auth/email/resend", async (request, reply) => {
+  if (!await enforceRateLimit(request, reply, "email-resend:ip", request.ip, 10, 3600)) return;
+  const email = typeof request.body?.email === "string" ? request.body.email.trim().toLowerCase() : "";
+  if (!email || email.length > 254 || !emailPattern.test(email)) return reply.code(400).send({ error: { message: "Enter a valid email address." } });
+  if (!await enforceRateLimit(request, reply, "email-resend:account", email, 3, 3600)) return reply.code(202).send(genericEmailResponse);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const found = await client.query("SELECT id,email FROM users WHERE lower(email)=lower($1) AND email_verified_at IS NULL LIMIT 1", [email]);
+    if (found.rowCount) {
+      const row = found.rows[0] as {id:string;email:string};
+      const token = await issueEmailActionToken(client, row.id, "verify_email", 1800);
+      await client.query("COMMIT");
+      try { await deliverActionEmail(row.email, "verify_email", token); }
+      catch (error) { request.log.warn({ err: error }, "Verification email delivery unavailable"); }
+    } else { await client.query("COMMIT"); }
+    return reply.code(202).send(genericEmailResponse);
+  } catch (error) { await client.query("ROLLBACK"); request.log.error({ err: error }, "Verification email request failed"); return reply.code(202).send(genericEmailResponse); }
+  finally { client.release(); }
+});
+app.post<{Body:{email?:string}}>( "/v1/auth/password/forgot", async (request, reply) => {
+  if (!await enforceRateLimit(request, reply, "password-forgot:ip", request.ip, 10, 3600)) return;
+  const email = typeof request.body?.email === "string" ? request.body.email.trim().toLowerCase() : "";
+  if (!email || email.length > 254 || !emailPattern.test(email)) return reply.code(400).send({ error: { message: "Enter a valid email address." } });
+  if (!await enforceRateLimit(request, reply, "password-forgot:account", email, 3, 3600)) return reply.code(202).send(genericEmailResponse);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const found = await client.query("SELECT id,email FROM users WHERE lower(email)=lower($1) AND auth_provider='password' LIMIT 1", [email]);
+    if (found.rowCount) {
+      const row = found.rows[0] as {id:string;email:string};
+      const token = await issueEmailActionToken(client, row.id, "password_reset", 1800);
+      await client.query("COMMIT");
+      try { await deliverActionEmail(row.email, "password_reset", token); }
+      catch (error) { request.log.warn({ err: error }, "Password reset email delivery unavailable"); }
+    } else { await client.query("COMMIT"); }
+    return reply.code(202).send(genericEmailResponse);
+  } catch (error) { await client.query("ROLLBACK"); request.log.error({ err: error }, "Password recovery request failed"); return reply.code(202).send(genericEmailResponse); }
+  finally { client.release(); }
+});
+app.post<{Body:{token?:string;password?:string}}>( "/v1/auth/password/reset", async (request, reply) => {
+  if (!await enforceRateLimit(request, reply, "password-reset:ip", request.ip, 10, 3600)) return;
+  const token = request.body?.token;
+  const password = request.body?.password;
+  if (typeof token !== "string" || token.length < 32 || token.length > 128 || typeof password !== "string" || password.length < 12 || password.length > 128) {
+    return reply.code(400).send({ error: { message: "Provide a valid reset link and a password of 12–128 characters." } });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const userId = await consumeEmailActionToken(client, token, "password_reset");
+    if (!userId) { await client.query("ROLLBACK"); return reply.code(400).send({ error: { message: "This password reset link is invalid or has expired." } }); }
+    const hash = await bcrypt.hash(password, 12);
+    const updated = await client.query("UPDATE users SET password_hash=$1, updated_at=now() WHERE id=$2 AND auth_provider='password' RETURNING id", [hash, userId]);
+    if (!updated.rowCount) { await client.query("ROLLBACK"); return reply.code(400).send({ error: { message: "This password reset link is invalid or has expired." } }); }
+    await client.query("UPDATE email_action_tokens SET consumed_at=now() WHERE user_id=$1 AND purpose='password_reset' AND consumed_at IS NULL", [userId]);
+    await client.query("UPDATE auth_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL", [userId]);
+    await client.query("COMMIT");
+    return { ok: true, message: "Password updated. Please sign in again." };
+  } catch (error) { await client.query("ROLLBACK"); request.log.error({ err: error }, "Password reset failed"); return reply.code(503).send({ error: { message: "Password reset is temporarily unavailable." } }); }
+  finally { client.release(); }
 });
 
 app.get("/v1/auth/me",{preHandler:authenticate},async request=>({user:request.authUser}));
