@@ -11,9 +11,12 @@
 - [x] Sign-in/sign-up web experience using HttpOnly cookie sessions
 - [x] Conversation history and reload from PostgreSQL
 - [x] Authenticated chat with automatic user/assistant message persistence
-- [ ] Automated unit/integration tests and migration runner for existing volumes
-- [ ] Email verification, password recovery and abuse/rate controls
-- [ ] Refresh-token lifecycle and session revocation
+- [x] API unit tests, Phase 1 E2E tests, and desktop/mobile Playwright browser tests (initial suite CI-green)
+- [ ] Formal ordered migration runner with migration-version tracking for existing volumes
+- [x] Registration/login abuse controls and distributed rate limiting
+- [ ] Email verification and password recovery
+- [x] Server-side session lifecycle, single-session revoke, revoke-all, and session management UI
+- [ ] Refresh-token rotation and reuse detection
 - [ ] Streaming responses (SSE) and cancellation
 
 ## Phase 2 — Consumer experience
