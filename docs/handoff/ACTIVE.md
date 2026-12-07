@@ -7,12 +7,11 @@
 - Branch: `feature/phase1-foundation`
 - CI Run #75: Ubuntu 24.04 resolved Chromium installation. API/unit/typecheck/build/Phase 1 E2E passed; desktop browser test failed because its Playwright locator incorrectly scoped the Sign out button to the dialog instead of each session row. Mobile browser test passed.
 - Latest CI fix: `5f5c1998a958c90ee61d77dd7f8efd64093a68ac` pins GitHub Actions to `ubuntu-24.04` because the prior `ubuntu-latest` resolved to Ubuntu 26.04, unsupported by Playwright 1.56.1 Chromium.
-- CI Run #72: Docker Compose, API unit tests, typecheck, build, and Phase 1 E2E all passed; Playwright installation failed before browser tests with `Playwright does not support chromium on ubuntu26.04-x64`. The runner pin is committed; verify the next CI run before considering browser QA passed.
 - Latest verified session-lifecycle implementation: `680866a36d09b309b775bf9881768f6995509ad7`.
 - Session lifecycle CI verification: [Run #67 — passed](https://github.com/nainauy/AdaAI/actions/runs/47805729563); handoff-only follow-up: [Run #68 — passed](https://github.com/nainauy/AdaAI/actions/runs/47805749304).
-- Latest work in progress adds Playwright browser UX coverage on desktop and mobile; commits: `37dbc9b` (pinned Playwright dependency), `4d65fb1` (Playwright config), `87a087b` (session-management browser tests), `e558d4f` (CI browser-test stage), and `.gitignore` update. The browser suite has not yet been verified by CI.
 - CI Run #77 (`47808363670`) passed all 13 validation steps, including API unit tests, typecheck, build, Phase 1 E2E, Playwright Chromium installation, and desktop/mobile browser UX tests. [Run #77](https://github.com/nainauy/AdaAI/actions/runs/47808363670).
-- Browser test extension committed as `4c757b93f203f97dcce7259d4e87a7e898da73fb`: adds desktop sign-out-all verification and invalid-password error-state coverage. CI for this commit is pending.
+- Browser test extension committed as `4c757b93f203f97dcce7259d4e87a7e898da73fb`: adds desktop sign-out-all verification and invalid-password error-state coverage. CI Run #79 (`47809380673`) is in progress; API tests, typecheck and Compose validation have passed so far, build is running. [Run #79](https://github.com/nainauy/AdaAI/actions/runs/47809380673).
+- Handoff/roadmap documentation update commit `1e5b6c6743c5a0f7ff8cd7821da7f3b5aaf3f63e` triggered CI Run #81 (`47809426996`), currently in progress. [Run #81](https://github.com/nainauy/AdaAI/actions/runs/47809426996).
 - Status: **FOUNDATION API/UNIT/E2E GREEN; SESSION LIFECYCLE GREEN; DESKTOP/MOBILE BROWSER BASELINE GREEN; EXPANDED BROWSER QA PENDING; EMAIL VERIFICATION, PASSWORD RECOVERY, REFRESH-TOKEN ROTATION, AND PRODUCTION SECURITY REVIEW REMAIN OPEN**
 
 ## Completed implementation
@@ -50,7 +49,7 @@
 - Run #55 (`47799937127`) on that implementation commit passed every step: Compose validation, API Gateway tests, workspace typecheck/build, Phase 1 E2E, and environment cleanup.
 
 ## Immediate next actions
-1. Verify CI for commit `4c757b9`; inspect logs and fix any selector, browser-install, or runtime failures.
+1. Verify CI Run #79 for expanded browser tests and Run #81 for the documentation-only update; inspect logs and fix any failures.
 2. If expanded browser QA passes, begin email verification and password recovery design/implementation with token hashing, expiry, single-use semantics, rate limits, and email-provider abstraction.
 3. Add a formal migration runner and migration tracking for existing volumes; retain safe startup compatibility behavior during transition.
 4. Implement refresh-token rotation/reuse detection, then review cookie/session lifecycle end-to-end.
