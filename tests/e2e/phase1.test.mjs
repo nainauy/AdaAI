@@ -46,7 +46,7 @@ async function request(path, cookie, options = {}) {
   });
 }
 
-test("Phase 1 account, chat persistence, tenant isolation, and BFF origin protection E2E", { timeout: 240000 }, async () => {
+test("Phase 1 account, chat persistence, tenant isolation, origin protection, and rate limiting E2E", { timeout: 240000 }, async () => {
   await waitForApp();
 
   const blockedRegistration = await fetch(`${base}/api/v1/auth/register`, {
@@ -119,11 +119,25 @@ test("Phase 1 account, chat persistence, tenant isolation, and BFF origin protec
   assert.ok(aIds.includes(chatAData.conversationId));
   assert.ok(!aIds.includes(chatBData.conversationId), "account A must not list account B conversations");
 
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const failedLogin = await request("/api/v1/auth/login", undefined, {
+      method: "POST",
+      body: JSON.stringify({ email: aEmail, password: "incorrect-password" })
+    });
+    assert.equal(failedLogin.status, 401, `login attempt ${attempt + 1} should be rejected as invalid credentials`);
+  }
+  const throttledLogin = await request("/api/v1/auth/login", undefined, {
+    method: "POST",
+    body: JSON.stringify({ email: aEmail, password: "QA-password-123!" })
+  });
+  assert.equal(throttledLogin.status, 429, "excessive login attempts for one account must be throttled");
+  assert.ok(Number(throttledLogin.headers.get("retry-after")) > 0, "rate limit must provide Retry-After");
+
   const logout = await request("/api/v1/auth/logout", a.cookie, { method: "POST" });
   assert.equal(logout.status, 200);
   assert.match(logout.headers.get("set-cookie") ?? "", /Max-Age=0/i);
   const afterLogout = await request("/api/v1/conversations", a.cookie);
   assert.equal(afterLogout.status, 401, "cleared browser session must no longer authenticate");
 
-  console.log("PASS: registration, duplicate rejection, authentication, origin protection, mock chat, persistence, history, cross-account isolation, logout");
+  console.log("PASS: registration, duplicate rejection, authentication, origin protection, distributed login rate limit, mock chat, persistence, history, cross-account isolation, logout");
 });

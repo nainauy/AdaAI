@@ -16,4 +16,14 @@ export async function initializeDatabase(): Promise<void> {
     )
   `);
   await pool.query("CREATE INDEX IF NOT EXISTS idx_auth_sessions_user_expires ON auth_sessions(user_id, expires_at DESC)");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rate_limit_buckets (
+      bucket_key TEXT NOT NULL,
+      window_start TIMESTAMPTZ NOT NULL,
+      hits INTEGER NOT NULL CHECK (hits > 0),
+      expires_at TIMESTAMPTZ NOT NULL,
+      PRIMARY KEY (bucket_key, window_start)
+    )
+  `);
+  await pool.query("CREATE INDEX IF NOT EXISTS idx_rate_limit_buckets_expires ON rate_limit_buckets(expires_at)");
 }
