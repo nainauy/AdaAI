@@ -5,10 +5,10 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Branch: `feature/phase1-foundation`
-- Latest implementation commit: `ac0783cea1a138a1de5bc4a5f9d483fc84cc1a64`
+- Latest implementation commit: `62153e156945c0632635c2114129076a99d53ded`
 - Last fully green baseline: [Run #49 — passed](https://github.com/nainauy/AdaAI/actions/runs/47795835352)
 - Recent failed security runs: [Run #50](https://github.com/nainauy/AdaAI/actions/runs/47795979161), [Run #51](https://github.com/nainauy/AdaAI/actions/runs/47796115496), [Run #52](https://github.com/nainauy/AdaAI/actions/runs/47797523345)
-- Status: **FOUNDATION BASELINE GREEN; ORIGIN GUARD FIXED; DISTRIBUTED AUTH RATE LIMIT IMPLEMENTED; LATEST CI VALIDATION REQUIRED**
+- Status: **FOUNDATION BASELINE GREEN; ORIGIN GUARD FIXED; DISTRIBUTED AUTH RATE LIMIT IMPLEMENTED; RETRY-AFTER BFF HEADER FIX COMMITTED; CI VALIDATION PENDING**
 
 ## Completed implementation
 - Registration, login, chat completion, conversation persistence/history, and account isolation.
@@ -39,10 +39,13 @@
 - Run #49: intermediate Origin-helper-only commit passed.
 - Run #50 and #51: E2E failed because Origin guard compared browser Origin with internal Docker host `web:3000`; valid registration received HTTP 403. Corrected by using incoming Host and forwarded protocol.
 - Run #52: unit tests passed, but TypeScript typecheck found a syntax error in the chat route generic introduced during rate-limit integration. Corrected in commit `ac0783cea1a138a1de5bc4a5f9d483fc84cc1a64`.
+- Runs #53 and #54: unit tests, typecheck, build and E2E environment startup passed; E2E failed at the final rate-limit assertion because the Web BFF login route did not forward the upstream `Retry-After` header.
+- Root cause: API Gateway correctly returned `Retry-After` on HTTP 429, but `apps/web/src/app/api/v1/auth/login/route.ts` and `register/route.ts` created new NextResponse objects without copying that header.
+- Fixed both BFF routes to forward `Retry-After` on non-2xx responses in commit `62153e156945c0632635c2114129076a99d53ded`. Await CI on this commit before claiming E2E passes.
 - Do not report corrected Origin E2E or new rate-limit E2E as passed until CI on latest branch head completes successfully.
 
 ## Immediate next actions
-1. Verify CI on latest branch HEAD `ac0783c`; fix any TypeScript/build/E2E failures and rerun.
+1. Verify CI on latest branch HEAD `62153e1`; confirm the BFF forwards `Retry-After` and E2E passes.
 2. Add scheduled cleanup for expired `rate_limit_buckets` and expired/revoked sessions; current session cleanup is opportunistic only.
 3. Add device metadata (user-agent, IP, friendly device label) to session records and UI.
 4. Add browser UX tests for desktop/mobile, including session revoke flows.
