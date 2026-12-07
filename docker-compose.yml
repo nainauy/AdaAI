@@ -25,7 +25,10 @@ services:
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
   postgres:
     image: postgres:17-alpine
-    environment:\n      POSTGRES_USER: adaai\n      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"\n      POSTGRES_DB: adaai
+    environment:
+      POSTGRES_USER: adaai
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      POSTGRES_DB: adaai
     ports: ["127.0.0.1:5432:5432"]
     volumes: [adaai-postgres:/var/lib/postgresql/data, ./database/schema:/docker-entrypoint-initdb.d:ro]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U adaai -d adaai"], interval: 5s, timeout: 3s, retries: 10 }
