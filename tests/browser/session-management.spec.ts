@@ -1,0 +1,56 @@
+import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+
+const email = () => `browser+${randomUUID()}@example.test`;
+const password = "Browser-QA-password-123!";
+
+async function register(page, address) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create account", exact: true }).first().click();
+  await page.getByLabel("Your name").fill("Browser QA");
+  await page.getByLabel("Email").fill(address);
+  await page.getByLabel("Password").fill(password);
+  await page.locator("form.auth-form").getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("textbox", { name: "Message AdaAI" })).toBeVisible();
+}
+
+test("desktop: list sessions and revoke another device without signing out this device", async ({ page, browser }) => {
+  const address = email();
+  await register(page, address);
+
+  const secondContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const secondPage = await secondContext.newPage();
+  await secondPage.goto("/");
+  await secondPage.getByLabel("Email").fill(address);
+  await secondPage.getByLabel("Password").fill(password);
+  await secondPage.locator("form.auth-form").getByRole("button", { name: "Sign in" }).click();
+  await expect(secondPage.getByRole("textbox", { name: "Message AdaAI" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sessions" }).click();
+  const dialog = page.getByRole("dialog", { name: "Signed-in sessions" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".session-item")).toHaveCount(2);
+  await expect(dialog.getByText("Current", { exact: true })).toBeVisible();
+
+  const otherSession = dialog.locator(".session-item").filter({ has: dialog.getByRole("button", { name: "Sign out" }) });
+  await expect(otherSession).toHaveCount(1);
+  await otherSession.getByRole("button", { name: "Sign out" }).click();
+  await expect(dialog.locator(".session-item")).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Message AdaAI" })).toBeVisible();
+
+  await secondPage.reload();
+  await expect(secondPage.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await secondContext.close();
+});
+
+test("mobile: session manager is reachable and fits a narrow viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await register(page, email());
+  await page.getByRole("button", { name: "Sessions" }).click();
+  const dialog = page.getByRole("dialog", { name: "Signed-in sessions" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Current", { exact: true })).toBeVisible();
+  const dimensions = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
+  expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
+  await expect(dialog.getByRole("button", { name: "Sign out all devices" })).toBeVisible();
+});
