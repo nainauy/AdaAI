@@ -5,17 +5,17 @@
 - Updated: 2026-12-07
 - Repository: https://github.com/nainauy/AdaAI
 - Active branch: `feature/phase1-foundation`
-- Latest commit: `db81c220592b6fe7977891b0f59f0a8b75c59136` — `test(api): account for legacy baseline ledger bootstrap`
+- Latest commit: `5ec566b89a0a19b91d98324ef1f1f74f451cf443` — `fix(db): remove duplicate session metadata migration`
 - Previous verified baseline: `d77549320ec0502642d6ee2d0576087b154d7968`
 - Previous CI: [Run #84 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47813894361)
 - Previous CI: [Run #91 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47836380220)
 - CI #93: PASSED (15 steps; unit tests, typecheck, build, E2E, desktop/mobile browser QA) for the unit-test-only change.
-- A dedicated PostgreSQL 17 service and real-database fresh/upgrade integration tests were added after CI #93. No CI run/status is currently reported for these later commits; do not treat integration validation as passed.
+- PostgreSQL 17 integration CI initially failed because two duplicate SQL migration files shared sequence numbers `002` and `005`, resulting in seven migrations instead of the intended five. Removed the redundant `002_auth_password.sql` and `005_session_device_metadata.sql`; retained the canonical `002_password_hash.sql` and `005_auth_session_metadata.sql`. Awaiting CI rerun for the cleanup commit; do not treat integration validation as passed until green.
 
 ## Current status
 
 - Foundation API/unit/E2E and expanded Desktop/Mobile Browser QA were green on CI #84 (13 validation steps).
-- Formal ordered migration runner and focused unit tests are committed. CI #93 passed all 15 steps.
+- Formal ordered migration runner and focused unit tests are committed. CI #93 passed all 15 steps for the unit-test-only change. The first PostgreSQL 17 integration run exposed duplicate migration filenames; redundant files have now been removed and the five canonical migrations remain.
 - Migration runner uses a PostgreSQL session advisory lock, sorted numbered SQL files, one transaction per migration, a `schema_migrations` ledger, SHA-256 checksums, and rejects edits to already-applied migrations.
 - Added `002_password_hash.sql` and `005_auth_session_metadata.sql`; existing `001`, `003`, and `004` remain idempotent and are replay-safe for existing volumes.
 - API startup now delegates schema initialization to `migration-runner.ts`; API runtime image includes the SQL migration directory at `/app/migrations`.
@@ -37,8 +37,8 @@
 
 ## Immediate next actions
 
-1. Verify that GitHub Actions runs for current branch head `db81c22`. The new CI workflow starts a dedicated PostgreSQL 17 service and runs actual migration integration tests; latest branch currently has no reported status check.
-2. Integration tests cover a fresh schema (all five migrations, checksum ledger, tables/columns) and upgrade from the legacy `001_initial.sql` baseline while preserving an existing user. Legacy upgrade expects the runner to safely replay idempotent `001` and bootstrap its ledger entry.
+1. Verify GitHub Actions for current branch head `5ec566b`. The PostgreSQL 17 integration run failed due to duplicate migration files; those redundant files were removed. Confirm the next run applies exactly five canonical migrations before proceeding.
+2. Integration tests cover a fresh schema (five canonical migrations, checksum ledger, tables/columns) and upgrade from the legacy `001_initial.sql` baseline while preserving an existing user. Legacy upgrade expects the runner to safely replay idempotent `001` and bootstrap its ledger entry.
 3. Fix any integration/typecheck/build/E2E/browser regression. Do not claim fresh/upgrade validation passed until the new workflow is green.
 4. Once migration runner is green on real PostgreSQL, proceed to email verification and password recovery using hashed, expiring, single-use tokens, rate limits, and an email-provider abstraction.
 5. Implement refresh-token rotation and reuse detection with lifecycle E2E tests.
