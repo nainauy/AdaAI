@@ -12,6 +12,7 @@
 - Previous CI: [Run #91 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47836380220)
 - CI #93: PASSED (15 steps; unit tests, typecheck, build, E2E, desktop/mobile browser QA) for the unit-test-only change.
 - PostgreSQL 17 integration validation is GREEN on CI Run #47863288796. Both fresh install and legacy `001_initial.sql` upgrade tests passed; the complete validation job also passed API unit tests, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright QA.
+- Email-auth foundation has started: migration `006_email_action_tokens.sql` adds `users.email_verified_at` and a hashed, expiring, single-use token table; `email-tokens.ts` creates/consumes opaque tokens; `email-delivery.ts` provides a Resend adapter; unit tests cover token format/hash and provider behavior. Routes, BFF, and UI are not yet wired.
 - Duplicate migrations `002_auth_password.sql` and `005_session_device_metadata.sql` were removed; canonical migrations `002_password_hash.sql` and `005_auth_session_metadata.sql` remain.
 
 ## Current status
@@ -39,13 +40,13 @@
 
 ## Immediate next actions
 
-1. Implement email verification and password recovery using hashed, expiring, single-use tokens, rate limits, and an email-provider abstraction; preserve non-enumerating responses and avoid exposing tokens in production logs.
+1. Wire the email-auth foundation into API routes: verification, resend, forgot-password, reset-password; use atomic token consumption, generic anti-enumeration responses, per-IP/account rate limits, and transactions for password changes. Then add same-origin web BFF and UI states.
 2. Implement refresh-token rotation and reuse detection with lifecycle E2E tests.
 3. Add SSE streaming/cancellation, then complete production security, privacy, observability, backup/restore, and deployment-readiness review.
 
 ## Known gaps / constraints
 
-- Email verification and password recovery are the next implementation scope; no email delivery provider is configured yet.
+- Email verification and password recovery are in progress. Resend adapter is implemented but requires `RESEND_API_KEY` and `RESEND_FROM_EMAIL`; no provider credentials are configured or committed. API/BFF/UI integration remains.
 - Refresh-token rotation/reuse detection is not implemented.
 - SSE streaming and cancellation are not implemented.
 - Production runtime/security/observability review remains.
