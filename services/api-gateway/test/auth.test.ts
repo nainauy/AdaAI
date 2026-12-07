@@ -5,9 +5,9 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 
 process.env.JWT_SECRET ??= "adaai-unit-test-secret-with-at-least-32-characters";
 
-let authenticate: (typeof import("../src/auth.js"))["authenticate"];
+let authenticateWithSessionLookup: (typeof import("../src/auth.js"))["authenticateWithSessionLookup"];
 before(async () => {
-  ({ authenticate } = await import("../src/auth.js"));
+  ({ authenticateWithSessionLookup } = await import("../src/auth.js"));
 });
 const secret = new TextEncoder().encode(process.env.JWT_SECRET);
 
@@ -40,7 +40,7 @@ function harness(authorization?: string) {
 
 test("authentication rejects a missing bearer token", async () => {
   const { request, reply } = harness();
-  await authenticate(request, reply, async () => true);
+  await authenticateWithSessionLookup(request, reply, async () => true);
   assert.equal((reply as typeof reply & { statusCode: number }).statusCode, 401);
 });
 
@@ -78,14 +78,14 @@ test("authentication rejects tokens without a session identifier", async () => {
 test("authentication rejects a valid JWT when its server-side session is revoked", async () => {
   const valid = await token();
   const { request, reply } = harness(`Bearer ${valid}`);
-  await authenticate(request, reply, async () => false);
+  await authenticateWithSessionLookup(request, reply, async () => false);
   assert.equal((reply as typeof reply & { statusCode: number }).statusCode, 401);
 });
 
 test("authentication attaches the user and session for an active token", async () => {
   const valid = await token();
   const { request, reply } = harness(`Bearer ${valid}`);
-  await authenticate(request, reply, async (jti, sub) => jti === "session-123" && sub === "user-123");
+  await authenticateWithSessionLookup(request, reply, async (jti, sub) => jti === "session-123" && sub === "user-123");
   assert.equal((reply as typeof reply & { statusCode: number }).statusCode, 200);
   assert.equal(request.authTokenId, "session-123");
   assert.deepEqual(request.authUser, { id: "user-123", email: "qa@example.com", displayName: "QA User" });

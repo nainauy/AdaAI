@@ -53,10 +53,10 @@ const defaultSessionLookup: SessionLookup = async (tokenId, userId) => {
   return Boolean(session.rowCount);
 };
 
-export async function authenticate(
+export async function authenticateWithSessionLookup(
   request: FastifyRequest,
   reply: FastifyReply,
-  sessionLookup: SessionLookup = defaultSessionLookup
+  sessionLookup: SessionLookup
 ): Promise<void> {
   const header = request.headers.authorization;
   if (!header?.startsWith("Bearer ") || header.length <= 7) {
@@ -76,4 +76,8 @@ export async function authenticate(
   } catch {
     await reply.code(401).send({ error: { message: "Invalid, expired, or revoked access token." } });
   }
+}
+
+export async function authenticate(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  await authenticateWithSessionLookup(request, reply, defaultSessionLookup);
 }
