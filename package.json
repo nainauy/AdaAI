@@ -8,5 +8,10 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1"
+  }
 }
