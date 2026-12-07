@@ -24,4 +24,4 @@ Register with POST /v1/auth/register using email, password and optional displayN
 See [Architecture](docs/ARCHITECTURE.md), [Product Vision](docs/PRODUCT_VISION.md) and [Roadmap](docs/ROADMAP.md).
 
 ## Production readiness
-Still required: email verification, password recovery, abuse/rate controls, refresh-token lifecycle, secure browser token handling, authenticated chat, streaming, billing, observability and production deployment controls. Do not expose this MVP publicly as a production identity service.
+Still required: email verification, password recovery, abuse/rate controls, refresh-token lifecycle and session revocation, CSRF/Origin protection, streaming, billing, observability, managed secrets, backups and production deployment controls. Browser sessions currently use an HttpOnly, SameSite cookie; this MVP is not yet production-ready. Do not expose this MVP publicly as a production identity service.

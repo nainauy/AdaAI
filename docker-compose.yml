@@ -10,8 +10,8 @@ services:
     environment:
       API_GATEWAY_PORT: 4000
       MODEL_GATEWAY_URL: http://model-gateway:4100
-      DATABASE_URL: postgres://adaai:adaai_dev_only@postgres:5432/adaai
-      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-this-before-deploy}
+      DATABASE_URL: postgres://adaai:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/adaai
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
     depends_on:
       model-gateway: { condition: service_started }
       postgres: { condition: service_healthy }
@@ -25,13 +25,13 @@ services:
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
   postgres:
     image: postgres:17-alpine
-    environment: { POSTGRES_USER: adaai, POSTGRES_PASSWORD: adaai_dev_only, POSTGRES_DB: adaai }
-    ports: ["5432:5432"]
+    environment: { POSTGRES_USER: adaai, POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}, POSTGRES_DB: adaai }
+    ports: ["127.0.0.1:5432:5432"]
     volumes: [adaai-postgres:/var/lib/postgresql/data, ./database/schema:/docker-entrypoint-initdb.d:ro]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U adaai -d adaai"], interval: 5s, timeout: 3s, retries: 10 }
   redis:
     image: redis:7-alpine
-    ports: ["6379:6379"]
+    ports: ["127.0.0.1:6379:6379"]
     volumes: [adaai-redis:/data]
 volumes:
   adaai-postgres:
