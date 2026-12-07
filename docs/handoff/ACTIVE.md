@@ -5,8 +5,8 @@
 - Updated: 2026-12-08
 - Repository: https://github.com/nainauy/AdaAI
 - Active branch: `feature/phase1-foundation`
-- Latest implementation commit: `967af35d2f92546b1c3277f6d2486a443be7c67c` — corrected expired-token integration fixture to preserve the schema invariant `expires_at > created_at`; based on `a40b7ee835fca47bcf961f9df10d77b2b45d6346`
-- Latest verified CI: [Run #124 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47876909695), validating commit `967af35d2f92546b1c3277f6d2486a443be7c67c` (Docker Compose, API unit + PostgreSQL integration, typecheck, build, Phase 1 E2E, desktop/mobile Playwright)
+- Latest implementation commit: `084b9abb39b4e6bf76cf96469c878e8d90e49c4d` — browser QA now covers required email verification; preceding commits enforce verification before session issuance and remove registration auto-login.
+- Latest verified CI before the required-verification policy change: [Run #124 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47876909695), validating commit `967af35d2f92546b1c3277f6d2486a443be7c67c`. CI for `084b9abb39b4e6bf76cf96469c878e8d90e49c4d` and its parent changes is pending.
 - [Run #120 — FAILED](https://github.com/nainauy/AdaAI/actions/runs/47871637701) on commit `afa11eb30b580db402ab36be9de1e1138fefd1db`: API tests, PostgreSQL migration integration, typecheck, build and Phase 1 E2E passed; Playwright failed because `getByRole('alert')` matched two alerts on the reset-password page. Locator has been narrowed in commit `8294eb680a5658a3c96db6890edeed52b18e670a`.
 - CI Run #122 for `a40b7ee835fca47bcf961f9df10d77b2b45d6346` failed in expired-token fixture test #13 because `expires_at` was moved before `created_at`. Fixed in `967af35d2f92546b1c3277f6d2486a443be7c67c`. CI Run #124 passed all validation steps for the fix. Earlier migration baseline: [PostgreSQL 17 integration + full Phase 1 validation — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47863288796)
 - Previous verified baseline: `d77549320ec0502642d6ee2d0576087b154d7968`
@@ -42,16 +42,16 @@
 
 ## Immediate next actions
 
-1. CI #124 is green for `967af35d2f92546b1c3277f6d2486a443be7c67c`; API/PostgreSQL tests, typecheck, build, E2E, desktop and mobile Playwright all passed.
-2. Add API-level integration tests for verification/reset endpoints, email delivery failure behavior, registration/resend flows, and whether login should require `email_verified_at`.
-3. Decide product policy for unverified-email login. Keep current behavior unchanged until explicitly approved; add tests for the chosen policy.
+1. Verify CI for `084b9abb39b4e6bf76cf96469c878e8d90e49c4d`; confirm API integration, typecheck, build, E2E, desktop and mobile Playwright pass.
+2. Confirm registration creates no session, unverified login returns HTTP 403 `EMAIL_VERIFICATION_REQUIRED`, and verified login creates an HttpOnly session cookie through the BFF.
+3. Add API-level tests for email delivery failure/retry behavior and ensure unverified password-reset flows cannot grant access.
 4. Implement refresh-token rotation and reuse detection with lifecycle E2E tests.
 5. Add SSE streaming/cancellation, then complete production security, privacy, observability, backup/restore, and deployment-readiness review.
 
 ## Known gaps / constraints
 
-- Email verification and password recovery API/BFF/UI are implemented. CI Run #116 passed for the implementation commit; Run #120 failed only in Playwright due to a duplicate-alert locator, now corrected. Latest lifecycle-test commit CI is pending verification. Resend requires `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `APP_BASE_URL`; no provider credentials are configured or committed. Login is not yet gated on `email_verified_at`; decide and test enforcement before production.
-- PostgreSQL email token lifecycle integration coverage is green on CI #124. Coverage includes hash-only storage, one-time consumption, purpose scoping, expiry/malformed rejection, replacement invalidation, and concurrent consumption with exactly one winner.
+- Email verification and password recovery API/BFF/UI are implemented. Required verification policy is now implemented: registration returns a pending-verification response without an access token; the Web BFF does not set an auth cookie; login checks `users.email_verified_at` after validating credentials and returns HTTP 403 with code `EMAIL_VERIFICATION_REQUIRED` until verified. The UI remains on the auth screen and displays a verification notice. Password reset does not mark an email verified. CI for the policy change is pending. Resend requires `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `APP_BASE_URL`; no provider credentials are configured or committed.
+- PostgreSQL email token lifecycle integration coverage is green on CI #124. Coverage includes hash-only storage, one-time consumption, purpose scoping, expiry/malformed rejection, replacement invalidation, and concurrent consumption with exactly one winner. E2E and browser tests now assert unverified accounts cannot create sessions; test-only setup marks accounts verified directly in the isolated QA database to continue session-management scenarios.
 - Refresh-token rotation/reuse detection is not implemented.
 - SSE streaming and cancellation are not implemented.
 - Production runtime/security/observability review remains.
