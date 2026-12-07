@@ -1,76 +1,69 @@
 # AdaAI — Phase 1 Architecture Baseline
 
-## Architecture goals
+## Selected technical direction
 
-Build a small, secure foundation that can evolve into a multi-provider consumer AI platform. Prefer clear module boundaries and a deployable MVP over premature microservices.
+- **Frontend:** Next.js 15, React 19, TypeScript
+- **Service runtime:** Node.js 22 + Fastify + TypeScript
+- **Repository:** pnpm monorepo; independently built service packages
+- **Data:** PostgreSQL as system of record; Redis for cache/session/rate-limit workloads
+- **Deployment:** Docker images and Docker Compose locally; portable to cloud container platforms
+- **AI:** provider-neutral Model Gateway, beginning with an OpenAI-compatible Chat Completions adapter
 
-## Logical components
+## Current deployed process boundaries
 
 ```mermaid
 flowchart LR
-  U[Web / Mobile Browser] --> UI[AdaAI Web Experience]
-  UI --> API[Application API]
-  API --> AUTH[Identity & Session]
-  API --> CHAT[Conversation Service]
-  CHAT --> DB[(Application Database)]
-  CHAT --> ORCH[Model Gateway]
-  ORCH --> P[Provider Adapters]
-  P --> LLM[External LLM Providers]
-  API --> OBS[Logs / Metrics / Traces]
+  B[Browser] --> WEB[Next.js Web]
+  WEB -->|same-origin API proxy| API[API Gateway]
+  API --> MG[Model Gateway]
+  MG --> LLM[External LLM Provider]
+  API -. future .-> DB[(PostgreSQL)]
+  API -. future .-> REDIS[(Redis)]
 ```
 
-## Component responsibilities
+The web, API Gateway and Model Gateway are separate deployable processes. Identity and conversation management are domain boundaries planned for subsequent implementation; they are not represented as completed services yet. PostgreSQL and Redis are provisioned in Compose, while application persistence and cache integration remain pending.
 
-| Component | Responsibility |
-|---|---|
-| Web experience | Responsive UI, chat interaction, conversation navigation |
-| Application API | Authorization, validation, rate limits and orchestration |
-| Identity | Sign-in, session lifecycle and user ownership |
-| Conversation service | Conversation/message lifecycle and persistence |
-| Model gateway | Provider-neutral request/response contract, timeouts and error normalization |
-| Provider adapters | Provider-specific API calls; credentials only on the server |
-| Database | Users, conversations, messages and user preferences |
-| Observability | Operational metrics, structured logs and request correlation |
+## Service responsibilities
 
-## Suggested initial data model
+| Component | Current responsibility | Next increment |
+|---|---|---|
+| Web | Responsive chat UI and server-side same-origin API proxy | Authentication, history, streaming UX |
+| API Gateway | Request validation, payload limits, upstream routing and timeout handling | Identity/authorization, quotas, persistence orchestration |
+| Model Gateway | Provider credentials, normalized upstream call, provider error forwarding | Provider registry, streaming, usage normalization, retries policy |
+| PostgreSQL | Local database runtime and initial schema | Migration runner, repositories, conversation persistence |
+| Redis | Local cache runtime | Rate limits, session/cache policy |
+
+## Initial data model
 
 - **users:** id, email/provider_subject, display_name, created_at, updated_at
 - **conversations:** id, user_id, title, created_at, updated_at, archived_at
-- **messages:** id, conversation_id, role, content, provider, model, status, token_usage, created_at
+- **messages:** id, conversation_id, role, content, provider, model, token_usage, created_at
 - **user_preferences:** user_id, locale, theme, default_model, updated_at
 
-Use UUID identifiers, UTC timestamps, foreign keys and indexes on ownership and chronological access. Avoid storing provider secrets or unnecessary sensitive data in these tables.
+Schema baseline: `database/schema/001_initial.sql`. Apply through a reviewed migration process before using in shared environments.
 
-## API contract direction
+## API contract
 
-- `POST /api/chat/completions` — submit a user turn and receive/stream the assistant response.
-- `GET /api/conversations` — list the signed-in user's conversations.
-- `GET /api/conversations/:id` — retrieve a conversation owned by the user.
-- `DELETE /api/conversations/:id` — delete a conversation and its messages.
-- `GET/PATCH /api/preferences` — read or update user preferences.
+- `GET /health` — service health on each backend process.
+- `POST /api/v1/chat/completions` — same-origin web proxy.
+- `POST /v1/chat/completions` — API Gateway chat endpoint.
+- `POST /internal/chat/completions` — private Model Gateway endpoint; do not expose publicly in production.
 
-All conversation endpoints must enforce ownership on the server. Validate payload sizes and apply per-user/IP rate limits.
-
-## Model gateway contract
-
-The UI must not call model vendors directly. The gateway should accept a normalized request (messages, model preference, generation options) and return normalized response events. Provider adapters handle vendor-specific schemas, retries, timeouts and usage metadata.
-
-Do not silently retry non-idempotent operations. Never log API keys. Treat model output and retrieved content as untrusted input.
+Conversation APIs, user preferences and authentication endpoints are future work.
 
 ## Security and reliability baseline
 
-- Store secrets in environment/secret management, never in source control or browser bundles.
-- Enforce authentication and authorization server-side.
-- Use HTTPS in deployed environments.
-- Apply input limits, rate limits and abuse controls.
-- Use parameterized database access and safe output rendering.
-- Define retention/deletion behavior before public production launch.
-- Add health checks, structured logs and provider latency/error metrics.
+- Provider credentials are only read by Model Gateway; never expose them to the browser.
+- Validate roles and message sizes at the API Gateway.
+- Apply request timeouts and normalized service-unavailable errors.
+- Keep the Model Gateway internal to the deployment network in production.
+- Add authentication, ownership checks, rate limits, abuse controls and audit policy before public production launch.
+- Avoid logging message bodies or secrets; define retention and deletion behavior.
 
 ## Deployment posture
 
-Phase 1 should be deployable as one web application/API plus a managed relational database. Keep provider adapters and domain modules separated in code; split services only when scaling or team ownership justifies it.
+Dockerfiles exist for the web app and both backend services. Compose provisions the three application processes plus PostgreSQL and Redis. The same service images can be deployed to a cloud container runtime; production secrets, TLS, network policy, health-based orchestration, backups, observability and scaling policies must be configured per environment.
 
-## Decisions intentionally deferred
+## Deferred decisions
 
-Framework, database vendor, hosting platform, authentication vendor, streaming transport and billing provider must be confirmed against the existing repository/toolchain before implementation. This document is a logical baseline, not a claim that these services already exist.
+Identity vendor, ORM/migration runner, streaming transport, provider expansion, billing provider, data residency and production hosting platform remain open for a later technical decision record.
