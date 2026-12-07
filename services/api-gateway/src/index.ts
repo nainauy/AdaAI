@@ -67,7 +67,7 @@ app.post<{Body:{email?:string;password?:string;displayName?:string}}>("/v1/auth/
  try { await deliverActionEmail(row.email,"verify_email",verificationToken); }
  catch(error) { request.log.warn({err:error},"Verification email delivery unavailable"); }
  const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};
- return reply.code(201).send({user,emailVerificationPending:true,accessToken:await issueToken(user,{userAgent:request.headers["user-agent"],ip:request.ip}),tokenType:"Bearer"});
+ return reply.code(201).send({user,emailVerificationPending:true});
 });
 
 app.post<{Body:{email?:string;password?:string}}>("/v1/auth/login",async(request,reply)=>{
@@ -75,8 +75,9 @@ app.post<{Body:{email?:string;password?:string}}>("/v1/auth/login",async(request
  const input=parseLoginInput(request.body);if(!input)return reply.code(400).send({error:{message:"Enter a valid email and password."}});
  if(!await enforceRateLimit(request,reply,"login:account",input.email,10,900))return;
  const {email,password}=input;
- const r=await pool.query("SELECT id,email,display_name,password_hash FROM users WHERE lower(email)=lower($1) AND auth_provider='password' LIMIT 1",[email]);const row=r.rows[0] as {id:string;email:string;display_name:string|null;password_hash:string}|undefined;
+ const r=await pool.query("SELECT id,email,display_name,password_hash,email_verified_at FROM users WHERE lower(email)=lower($1) AND auth_provider='password' LIMIT 1",[email]);const row=r.rows[0] as {id:string;email:string;display_name:string|null;password_hash:string;email_verified_at:Date|null}|undefined;
  if(!row||!await bcrypt.compare(password,row.password_hash))return reply.code(401).send({error:{message:"Email or password is incorrect."}});
+ if(!row.email_verified_at)return reply.code(403).send({error:{code:"EMAIL_VERIFICATION_REQUIRED",message:"Verify your email address before signing in."}});
  const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};return {user,accessToken:await issueToken(user, { userAgent: request.headers["user-agent"], ip: request.ip }),tokenType:"Bearer"};
 });
 
