@@ -7,6 +7,7 @@ const app = Fastify({ logger: true, bodyLimit: 1024 * 1024 });
 const port = Number(process.env.API_GATEWAY_PORT ?? 4000);
 const modelGateway = process.env.MODEL_GATEWAY_URL ?? "http://localhost:4100";
 app.decorateRequest("authUser", null);
+app.decorateRequest("authTokenId", null);
 app.get("/health", async (_request, reply) => { try { await pool.query("SELECT 1"); return { status: "ok", service: "api-gateway", database: "ok" }; } catch { return reply.code(503).send({ status: "degraded", service: "api-gateway", database: "unavailable" }); } });
 app.post<{Body:{email?:string;password?:string;displayName?:string}}>("/v1/auth/register",async(request,reply)=>{
  const input=parseRegisterInput(request.body);if(!input)return reply.code(400).send({error:{message:"Enter a valid email, a password of 12–128 characters, and a name of at most 100 characters."}});const {email,password,displayName}=input;
@@ -20,6 +21,10 @@ app.post<{Body:{email?:string;password?:string}}>("/v1/auth/login",async(request
  const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};return {user,accessToken:await issueToken(user),tokenType:"Bearer"};
 });
 app.get("/v1/auth/me",{preHandler:authenticate},async request=>({user:request.authUser}));
+app.post("/v1/auth/logout",{preHandler:authenticate},async request=>{
+  await pool.query("UPDATE auth_sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",[request.authTokenId,request.authUser!.id]);
+  return { ok: true };
+});
 app.post<{Body:{title?:string}}>("/v1/conversations",{preHandler:authenticate},async(request,reply)=>{const title=parseConversationTitle(request.body);if(!title)return reply.code(400).send({error:{message:"Title must be a string of 200 characters or fewer."}});const r=await pool.query("INSERT INTO conversations(user_id,title) VALUES($1,$2) RETURNING id,title,created_at,updated_at",[request.authUser!.id,title]);return reply.code(201).send({conversation:r.rows[0]});});
 app.get("/v1/conversations",{preHandler:authenticate},async request=>{const r=await pool.query("SELECT id,title,created_at,updated_at FROM conversations WHERE user_id=$1 AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 100",[request.authUser!.id]);return {conversations:r.rows};});
 app.get<{Params:{id:string}}>("/v1/conversations/:id/messages",{preHandler:authenticate},async(request,reply)=>{const own=await pool.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 AND archived_at IS NULL",[request.params.id,request.authUser!.id]);if(!own.rowCount)return reply.code(404).send({error:{message:"Conversation not found."}});const r=await pool.query("SELECT id,role,content,created_at FROM messages WHERE conversation_id=$1 AND role IN ('user','assistant') ORDER BY created_at ASC LIMIT 500",[request.params.id]);return {messages:r.rows};});
