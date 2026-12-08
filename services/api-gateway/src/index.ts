@@ -72,7 +72,8 @@ app.post<{Body:{email?:string;password?:string;displayName?:string}}>("/v1/auth/
 });
 
 app.post<{Body:{email?:string;password?:string}}>("/v1/auth/login",async(request,reply)=>{
- if(!await enforceRateLimit(request,reply,"login:ip",request.ip,30,900))return;
+ const loginIpLimit = Math.max(30, Number(process.env.LOGIN_IP_RATE_LIMIT_MAX_HITS) || 30);
+ if(!await enforceRateLimit(request,reply,"login:ip",request.ip,loginIpLimit,900))return;
  const input=parseLoginInput(request.body);if(!input)return reply.code(400).send({error:{message:"Enter a valid email and password."}});
  if(!await enforceRateLimit(request,reply,"login:account",input.email,10,900))return;
  const {email,password}=input;
