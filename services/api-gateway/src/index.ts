@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { createHash } from "node:crypto";
 import { pool, initializeDatabase } from "./db.js";
 import { authenticate, issueToken, issueAccessTokenForSession, verifyAccessToken, type AuthUser } from "./auth.js";
-import { createRefreshToken, rotateRefreshToken, revokeRefreshFamily } from "./refresh-tokens.js";
+import { createRefreshToken, rotateRefreshToken, revokeRefreshFamily, revokeRefreshToken } from "./refresh-tokens.js";
 import { consumeRateLimit } from "./rate-limit.js";
 import { issueEmailActionToken, consumeEmailActionToken } from "./email-tokens.js";
 import { createEmailSenderFromEnvironment } from "./email-delivery.js";
@@ -205,9 +205,22 @@ app.post<{Body:{token?:string;password?:string}}>( "/v1/auth/password/reset", as
 });
 
 app.get("/v1/auth/me",{preHandler:authenticate},async request=>({user:request.authUser}));
-app.post("/v1/auth/logout",{preHandler:authenticate},async request=>{
-  await pool.query("UPDATE auth_sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",[request.authTokenId,request.authUser!.id]);
-  return { ok: true };
+app.post<{Body:{refreshToken?:string}}>("/v1/auth/logout",async(request,reply)=>{
+  const raw = request.body?.refreshToken;
+  if (typeof raw === "string") {
+    await revokeRefreshToken(raw);
+    return { ok: true };
+  }
+  const header = request.headers.authorization;
+  if (!header?.startsWith("Bearer ") || header.length <= 7) return reply.code(401).send({error:{message:"Authentication required."}});
+  try {
+    const payload = await verifyAccessToken(header.slice(7));
+    await pool.query("UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,now()) WHERE id=$1 AND user_id=$2",[payload.jti,payload.sub]);
+    await revokeRefreshFamily(payload.jti!);
+    return {ok:true};
+  } catch {
+    return reply.code(401).send({error:{message:"Invalid, expired, or revoked access token."}});
+  }
 });
 app.get("/v1/auth/sessions",{preHandler:authenticate},async request=>{
   await pool.query("DELETE FROM auth_sessions WHERE expires_at < now() - interval '30 days'");
