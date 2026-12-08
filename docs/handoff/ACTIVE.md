@@ -167,3 +167,14 @@ Read this file first. Verify branch head and CI status before changing code. Do 
 - Fix commits: API configuration `4e97f9549e4a91739cc8bfd36b366f6b7582b02e`; QA Compose override `3ee500735fa7b7bd54d1bf952b9e573bd9c3ae2e`.
 - CI Runs #169 and #170 are validating the fix commits; do not mark refresh-token milestone QA-complete until at least the latest run validates all API/PostgreSQL tests, typecheck, build, E2E, and Desktop/Mobile Playwright.
 - No merge to `main`, no production deployment, and no database-volume reset.
+
+
+## Refresh-token rotation QA completed — 2026-12-09
+
+- CI Run #170 PASSED against QA rate-limit isolation commit `3ee500735fa7b7bd54d1bf952b9e573bd9c3ae2e`: https://github.com/nainauy/AdaAI/actions/runs/47996240771
+- All 20 workflow steps completed successfully: Docker Compose validation, API unit + PostgreSQL migration integration tests, typecheck, build, Phase 1 E2E, and Desktop/Mobile Playwright browser QA.
+- This validates the refresh-token rotation/reuse-detection changes, concurrent refresh strict-reuse behavior, 15-minute access-token default, BFF refresh cookies, and single-flight browser refresh orchestration together with the QA-only login IP limit override.
+- QA override: `LOGIN_IP_RATE_LIMIT_MAX_HITS=500` is scoped to `docker-compose.qa.yml`; production default remains 30 and account-level limit remains unchanged.
+- Refresh-token security milestone is QA-complete. Do not change production rate-limit defaults based on this QA override.
+- Next: add explicit E2E coverage for logout after access-token expiry and browser-level single-flight refresh verification if not already covered; inspect refresh cookie attributes/CSRF boundaries and session-family revocation behavior. Then proceed to SSE streaming/cancellation with disconnect cleanup and bounded backpressure tests.
+- No merge to `main`, no production deployment, and no database-volume reset.
