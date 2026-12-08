@@ -178,3 +178,12 @@ Read this file first. Verify branch head and CI status before changing code. Do 
 - Refresh-token security milestone is QA-complete. Do not change production rate-limit defaults based on this QA override.
 - Next: add explicit E2E coverage for logout after access-token expiry and browser-level single-flight refresh verification if not already covered; inspect refresh cookie attributes/CSRF boundaries and session-family revocation behavior. Then proceed to SSE streaming/cancellation with disconnect cleanup and bounded backpressure tests.
 - No merge to `main`, no production deployment, and no database-volume reset.
+
+
+## Logout after access-token expiry — test added, QA pending — 2026-12-09
+
+- Added an E2E scenario on commit `d2991a1dd82fe754843241345d3a9904f67e69aa`: login, retain the refresh cookie, call the Web BFF logout with an expired/invalid access cookie, assert both browser cookies are cleared, then assert the old refresh token cannot be used.
+- This specifically validates logout's refresh-token path independently of a valid 15-minute access JWT.
+- CI has not yet reported a run for this commit. Do not mark this test or milestone complete until the full CI workflow passes API/PostgreSQL integration, typecheck, build, Phase 1 E2E, and Desktop/Mobile Playwright.
+- Next browser QA gap: exercise concurrent protected requests after access-token expiry and verify the Web client makes one refresh request (single-flight) and retries each protected request safely. Avoid adding tests that require exposing HttpOnly cookies to page JavaScript; use Playwright context cookie inspection or route instrumentation.
+- Continue on `feature/phase1-foundation`; no merge to `main`, no production deployment, and no database-volume reset.
