@@ -86,3 +86,29 @@ export async function rotateRefreshToken(rawToken: string): Promise<RefreshResul
 export async function revokeRefreshFamily(sessionId: string): Promise<void> {
   await pool.query("UPDATE auth_refresh_tokens SET revoked_at=COALESCE(revoked_at,now()) WHERE session_id=$1", [sessionId]);
 }
+
+export async function revokeRefreshToken(rawToken: string): Promise<boolean> {
+  if (!/^[A-Za-z0-9_-]{40,64}$/.test(rawToken)) return false;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const found = await client.query<{ family_id: string; session_id: string }>(
+      "SELECT family_id, session_id FROM auth_refresh_tokens WHERE token_hash=$1 FOR UPDATE",
+      [hashToken(rawToken)]
+    );
+    if (!found.rowCount) {
+      await client.query("ROLLBACK");
+      return false;
+    }
+    const { family_id, session_id } = found.rows[0]!;
+    await client.query("UPDATE auth_refresh_tokens SET revoked_at=COALESCE(revoked_at,now()) WHERE family_id=$1", [family_id]);
+    await client.query("UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,now()) WHERE id=$1", [session_id]);
+    await client.query("COMMIT");
+    return true;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
