@@ -17,6 +17,7 @@
 - [x] Registration/login abuse controls and distributed rate limiting
 - [x] Required email verification and password recovery API/BFF/UI; PostgreSQL token lifecycle tests and required-verification E2E + desktop/mobile Playwright passed (CI #139)
 - [x] Server-side session lifecycle, single-session revoke, revoke-all, and session management UI
+- [x] Transactional email bounded retry (network/429/5xx), permanent 4xx handling, Resend idempotency header, and CI unit + full E2E/browser QA (CI #144)
 - [ ] Refresh-token rotation and reuse detection (next authentication milestone)
 - [ ] Streaming responses (SSE) and cancellation
 
