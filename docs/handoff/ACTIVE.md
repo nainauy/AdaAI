@@ -147,3 +147,13 @@ Read this file first. Verify branch head and CI status before changing code. Do 
 - Logout BFF now submits the HttpOnly refresh cookie to API Gateway; the API revokes the refresh family and server-side session even if the access JWT has expired.
 - The migration integration test now expects all seven ordered migrations, including `007_auth_refresh_tokens.sql`, and verifies the new `auth_refresh_tokens` table.
 - CI #165 is validating the updated migration assertions plus all source changes through commit `2a33f20427dbdc20817cd8d054a0066700ce6fa4`. API/PostgreSQL tests and typecheck passed; Build was running at the time of this update. E2E and browser tests remain pending.
+
+## Concurrent refresh-token QA — 2026-12-08
+
+- Added Phase 1 E2E coverage for two simultaneous refresh requests using the same refresh cookie.
+- Expected strict-reuse policy: exactly one request rotates successfully (HTTP 200); the competing request is rejected with HTTP 401 `REFRESH_TOKEN_REUSE_DETECTED`; replay detection revokes the token family/session, so the token returned to the first request must no longer authenticate.
+- Test commit: `bb58f5c34124661f681ec3b08511f4e8dd280627`.
+- CI Run #167 is queued for this exact source/test commit: https://github.com/nainauy/AdaAI/actions/runs/47970298195. Do not mark concurrent-refresh QA complete until the full workflow passes API/PostgreSQL integration, typecheck, build, Phase 1 E2E, and Desktop/Mobile Playwright.
+- Previous full source validation: CI #165 passed all 20 workflow steps for refresh orchestration commit `2a33f20427dbdc20817cd8d054a0066700ce6fa4`; CI #166 passed all 20 steps for the subsequent handoff-only commit.
+- Next after #167: review any race-condition findings; add logout-after-access-expiry coverage and browser-level single-flight refresh verification; then proceed to SSE streaming/cancellation.
+- No merge to `main`, no production deployment, and no database-volume reset.
