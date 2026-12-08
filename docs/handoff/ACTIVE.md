@@ -18,6 +18,17 @@
 - Email-auth API/BFF/UI are now wired: registration requests a verification email; endpoints cover verify/resend/forgot/reset; Web pages cover verification, forgot password, and reset password. Tokens are SHA-256 hashed, single-use and 30-minute expiry; reset revokes all sessions. API/UI validation is pending on CI Run #47868250067.
 - Duplicate migrations `002_auth_password.sql` and `005_session_device_metadata.sql` were removed; canonical migrations `002_password_hash.sql` and `005_auth_session_metadata.sql` remain.
 
+
+## Latest QA update — 2026-12-08
+
+- Required email-verification policy is validated end-to-end on commit `139c36f556aa3b8977a44a91fcd509fe5c0bc6e6`.
+- CI Run #139: PASSED all 16 workflow steps. API unit tests + PostgreSQL migration integration, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright all passed.
+- CI Run #140: PASSED documentation handoff update.
+- Verified policy: registration does not issue an access token or session cookie; unverified login returns HTTP 403 `EMAIL_VERIFICATION_REQUIRED`; verified login can establish an HttpOnly session through the BFF. E2E test setup verifies test accounts only inside the isolated QA database.
+- CI evidence: https://github.com/nainauy/AdaAI/actions/runs/47882573398
+- Next: add focused tests for email-delivery failure/retry and resend behavior; then implement refresh-token rotation/reuse detection with lifecycle E2E coverage.
+- No merge to `main`, no production deployment, and no database-volume reset.
+
 ## Current status
 
 - Foundation API/unit/E2E and expanded Desktop/Mobile Browser QA were green on CI #84 (13 validation steps).
