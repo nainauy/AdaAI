@@ -289,5 +289,24 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   const concurrentSessionCheck = await request("/api/v1/auth/me", concurrentNewCookies);
   assert.equal(concurrentSessionCheck.status, 401, "strict concurrent-reuse detection must revoke the session family");
 
+  // Logout must revoke a refresh family even after the short-lived access token has expired.
+  const eEmail = email("logout-expired-access");
+  await register(eEmail);
+  const eLogin = await request("/api/v1/auth/login", undefined, {
+    method: "POST", body: JSON.stringify({ email: eEmail, password: "QA-password-123!" })
+  });
+  assert.equal(eLogin.status, 200);
+  const eCookies = eLogin.headers.getSetCookie().map(value => value.split(";")[0]);
+  const eRefreshCookie = eCookies.find(value => value.startsWith("adaai_refresh_token="));
+  assert.ok(eRefreshCookie, "login must issue a refresh cookie");
+  const expiredAccessLogout = await fetch(`${base}/api/v1/auth/logout`, {
+    method: "POST",
+    headers: { origin, cookie: `adaai_access_token=expired-or-invalid; ${eRefreshCookie}` }
+  });
+  assert.equal(expiredAccessLogout.status, 200, "logout should revoke via refresh token when access token is expired");
+  assert.match(expiredAccessLogout.headers.get("set-cookie") ?? "", /adaai_refresh_token=.*Max-Age=0/i);
+  const refreshAfterLogout = await request("/api/v1/auth/refresh", eRefreshCookie, { method: "POST" });
+  assert.equal(refreshAfterLogout.status, 401, "logout must revoke the refresh family even without a valid access token");
+
   console.log("PASS: registration, duplicate rejection, authentication, origin protection, distributed login rate limit, mock chat, persistence, history, cross-account isolation, logout");
 });
