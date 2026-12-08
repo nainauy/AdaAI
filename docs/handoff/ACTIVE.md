@@ -124,3 +124,17 @@ Read this file first. Verify branch head and CI status before changing code. Do 
 - Current branch HEAD at this QA check: `b8b55239da03da1762df8d56a7ef0078237ee326`.
 - Next authentication milestone remains refresh-token rotation and reuse detection with lifecycle E2E coverage.
 - No merge to `main`, no production deployment, and no database-volume reset.
+
+
+## Refresh-token rotation — implementation in progress — 2026-12-08
+
+- Added ordered migration `007_auth_refresh_tokens.sql`: hash-only token storage, session/user binding, family ID, 30-day rolling token expiry capped by a 90-day family expiry, replacement and revocation timestamps.
+- Added `services/api-gateway/src/refresh-tokens.ts`: cryptographically random opaque refresh tokens, SHA-256 storage, row-locked rotation, family-wide revocation when a replaced token is replayed, and family revocation on logout.
+- Access JWT lifetime is now 15 minutes by default (`JWT_ACCESS_EXPIRES_IN` override); the server-side auth session lifetime is 90 days. Refresh rotation keeps the same session ID so existing access-token session checks continue to work.
+- API login issues access + refresh tokens; `POST /v1/auth/refresh` rotates the refresh token and issues a new access token; logout can revoke by refresh token even when the access token has expired.
+- Web BFF now sets HttpOnly access and refresh cookies, provides same-origin `POST /api/v1/auth/refresh`, and clears both cookies on logout / refresh rejection.
+- Added Phase 1 E2E assertions for successful rotation, old-token replay rejection, and family/session revocation. Updated migration integration assertions for the new table.
+- CI #148–#154 initially failed because the existing migration integration test hard-coded the previous six-migration ledger; this was a test expectation issue, not a runtime migration failure. Updated expected ordered ledger to include `007_auth_refresh_tokens.sql`.
+- Latest CI runs #157–#161 were still running at handoff update. Do not mark this milestone QA-complete until a CI run against current branch HEAD passes all API/PostgreSQL tests, typecheck, build, E2E, and Desktop/Mobile Playwright.
+- Important follow-up: verify browser/client refresh orchestration is wired so expired 15-minute access cookies are refreshed transparently; test concurrent refresh behavior and logout after access-token expiry. Strict reuse detection intentionally revokes the session family if a replaced token is replayed.
+- No merge to `main`, no production deployment, and no database-volume reset.
