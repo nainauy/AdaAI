@@ -42,7 +42,7 @@ test("fresh PostgreSQL database applies every migration and records the ledger",
       "004_rate_limit_buckets.sql",
       "005_auth_session_metadata.sql",
       "006_email_action_tokens.sql",
-      "006_auth_refresh_tokens.sql"
+      "007_auth_refresh_tokens.sql"
     ]);
     assert.ok(ledger.rows.every(row => /^[a-f0-9]{64}$/.test(row.checksum)));
     const tables = await client.query<{ table_name: string }>(
