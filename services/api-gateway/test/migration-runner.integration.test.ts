@@ -34,21 +34,22 @@ test("fresh PostgreSQL database applies every migration and records the ledger",
     const ledger = await client.query<{ version: string; checksum: string }>(
       "SELECT version, checksum FROM schema_migrations ORDER BY version"
     );
-    assert.equal(ledger.rowCount, 6);
+    assert.equal(ledger.rowCount, 7);
     assert.deepEqual(ledger.rows.map(row => row.version), [
       "001_initial.sql",
       "002_password_hash.sql",
       "003_auth_sessions.sql",
       "004_rate_limit_buckets.sql",
       "005_auth_session_metadata.sql",
-      "006_email_action_tokens.sql"
+      "006_email_action_tokens.sql",
+      "006_auth_refresh_tokens.sql"
     ]);
     assert.ok(ledger.rows.every(row => /^[a-f0-9]{64}$/.test(row.checksum)));
     const tables = await client.query<{ table_name: string }>(
       "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()"
     );
     const names = new Set(tables.rows.map(row => row.table_name));
-    for (const required of ["users", "conversations", "messages", "user_preferences", "auth_sessions", "rate_limit_buckets", "email_action_tokens", "schema_migrations"]) {
+    for (const required of ["users", "conversations", "messages", "user_preferences", "auth_sessions", "rate_limit_buckets", "email_action_tokens", "auth_refresh_tokens", "schema_migrations"]) {
       assert.ok(names.has(required), `missing table ${required}`);
     }
     const sessionColumns = await client.query<{ column_name: string }>(
