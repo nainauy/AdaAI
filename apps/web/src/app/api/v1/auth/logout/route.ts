@@ -37,5 +37,6 @@ export async function POST(request: Request) {
     path: "/",
     maxAge: 0
   });
+  response.cookies.set("adaai_refresh_token", "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/api/v1/auth", maxAge: 0 });
   return response;
 }
