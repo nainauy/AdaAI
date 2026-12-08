@@ -267,5 +267,27 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   const revokedFamilyAccess = await request("/api/v1/auth/me", newCookieHeader);
   assert.equal(revokedFamilyAccess.status, 401, "refresh-token reuse must revoke the associated session family");
 
+  // Concurrent use of the same refresh token must have exactly one rotation winner.
+  // The losing request is treated as reuse and revokes the family (strict replay policy).
+  const dEmail = email("refresh-concurrent");
+  await register(dEmail);
+  const dLogin = await request("/api/v1/auth/login", undefined, {
+    method: "POST", body: JSON.stringify({ email: dEmail, password: "QA-password-123!" })
+  });
+  assert.equal(dLogin.status, 200);
+  const concurrentCookie = dLogin.headers.getSetCookie().map(value => value.split(";")[0]).join("; ");
+  const concurrentResults = await Promise.all([
+    request("/api/v1/auth/refresh", concurrentCookie, { method: "POST" }),
+    request("/api/v1/auth/refresh", concurrentCookie, { method: "POST" })
+  ]);
+  const concurrentStatuses = concurrentResults.map(response => response.status).sort();
+  assert.deepEqual(concurrentStatuses, [200, 401], "parallel refresh requests must produce exactly one winner and one reuse rejection");
+  const concurrentRejected = concurrentResults.find(response => response.status === 401);
+  assert.equal((await concurrentRejected.json()).error.code, "REFRESH_TOKEN_REUSE_DETECTED");
+  const concurrentSuccess = concurrentResults.find(response => response.status === 200);
+  const concurrentNewCookies = concurrentSuccess.headers.getSetCookie().map(value => value.split(";")[0]).join("; ");
+  const concurrentSessionCheck = await request("/api/v1/auth/me", concurrentNewCookies);
+  assert.equal(concurrentSessionCheck.status, 401, "strict concurrent-reuse detection must revoke the session family");
+
   console.log("PASS: registration, duplicate rejection, authentication, origin protection, distributed login rate limit, mock chat, persistence, history, cross-account isolation, logout");
 });
