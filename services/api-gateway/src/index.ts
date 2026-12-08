@@ -2,7 +2,8 @@ import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import bcrypt from "bcryptjs";
 import { createHash } from "node:crypto";
 import { pool, initializeDatabase } from "./db.js";
-import { authenticate, issueToken, type AuthUser } from "./auth.js";
+import { authenticate, issueToken, issueAccessTokenForSession, verifyAccessToken, type AuthUser } from "./auth.js";
+import { createRefreshToken, rotateRefreshToken, revokeRefreshFamily } from "./refresh-tokens.js";
 import { consumeRateLimit } from "./rate-limit.js";
 import { issueEmailActionToken, consumeEmailActionToken } from "./email-tokens.js";
 import { createEmailSenderFromEnvironment } from "./email-delivery.js";
@@ -78,9 +79,35 @@ app.post<{Body:{email?:string;password?:string}}>("/v1/auth/login",async(request
  const r=await pool.query("SELECT id,email,display_name,password_hash,email_verified_at FROM users WHERE lower(email)=lower($1) AND auth_provider='password' LIMIT 1",[email]);const row=r.rows[0] as {id:string;email:string;display_name:string|null;password_hash:string;email_verified_at:Date|null}|undefined;
  if(!row||!await bcrypt.compare(password,row.password_hash))return reply.code(401).send({error:{message:"Email or password is incorrect."}});
  if(!row.email_verified_at)return reply.code(403).send({error:{code:"EMAIL_VERIFICATION_REQUIRED",message:"Verify your email address before signing in."}});
- const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};return {user,accessToken:await issueToken(user, { userAgent: request.headers["user-agent"], ip: request.ip }),tokenType:"Bearer"};
+ const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};const accessToken=await issueToken(user, { userAgent: request.headers["user-agent"], ip: request.ip });const accessPayload=await verifyAccessToken(accessToken);const refreshToken=await createRefreshToken(user.id,accessPayload.jti!);return {user,accessToken,refreshToken,tokenType:"Bearer"};
 });
 
+
+
+app.post<{Body:{refreshToken?:string}}>( "/v1/auth/refresh", async (request, reply) => {
+  if (!await enforceRateLimit(request, reply, "refresh:ip", request.ip, 60, 900)) return;
+  const raw = request.body?.refreshToken;
+  if (typeof raw !== "string") return reply.code(401).send({ error: { code: "REFRESH_TOKEN_INVALID", message: "Refresh token is invalid or expired." } });
+  try {
+    const rotated = await rotateRefreshToken(raw);
+    if (rotated.status !== "ok") {
+      return reply.code(401).send({ error: { code: rotated.status === "reuse" ? "REFRESH_TOKEN_REUSE_DETECTED" : "REFRESH_TOKEN_INVALID", message: "Refresh token is invalid or expired. Please sign in again." } });
+    }
+    const found = await pool.query("SELECT id,email,display_name FROM users WHERE id=$1 AND (auth_provider<>'password' OR email_verified_at IS NOT NULL)", [rotated.userId]);
+    const row = found.rows[0] as {id:string;email:string|null;display_name:string|null}|undefined;
+    if (!row) {
+      await revokeRefreshFamily(rotated.sessionId);
+      await pool.query("UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,now()) WHERE id=$1", [rotated.sessionId]);
+      return reply.code(401).send({ error: { code: "REFRESH_TOKEN_INVALID", message: "Refresh token is invalid or expired. Please sign in again." } });
+    }
+    const user:AuthUser={id:row.id,email:row.email,displayName:row.display_name};
+    const accessToken=await issueAccessTokenForSession(user,rotated.sessionId);
+    return { user, accessToken, refreshToken:rotated.refreshToken, tokenType:"Bearer" };
+  } catch (error) {
+    request.log.error({err:error},"Refresh token rotation failed");
+    return reply.code(503).send({error:{message:"Authentication service is temporarily unavailable."}});
+  }
+});
 
 const genericEmailResponse = { message: "If the account is eligible, instructions will be sent to the registered email address." };
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
