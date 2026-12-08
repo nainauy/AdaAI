@@ -20,21 +20,28 @@ if (secretText.length < 32 || (process.env.NODE_ENV === "production" && (secretT
 }
 const secret = new TextEncoder().encode(secretText);
 
-export async function issueToken(user: AuthUser, metadata: SessionMetadataInput = {}): Promise<string> {
-  const tokenId = randomUUID();
-  const token = await new SignJWT({ email: user.email, name: user.displayName })
+async function signAccessToken(user: AuthUser, sessionId: string): Promise<string> {
+  return new SignJWT({ email: user.email, name: user.displayName })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id)
-    .setJti(tokenId)
+    .setJti(sessionId)
     .setIssuedAt()
-    .setExpirationTime(process.env.JWT_EXPIRES_IN ?? "7d")
+    .setExpirationTime(process.env.JWT_ACCESS_EXPIRES_IN ?? "15m")
     .sign(secret);
-  const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
-  if (typeof payload.exp !== "number") throw new Error("Access token must have an expiration.");
+}
+
+export async function issueAccessTokenForSession(user: AuthUser, sessionId: string): Promise<string> {
+  return signAccessToken(user, sessionId);
+}
+
+export async function issueToken(user: AuthUser, metadata: SessionMetadataInput = {}): Promise<string> {
+  const tokenId = randomUUID();
+  const token = await signAccessToken(user, tokenId);
   const sessionMetadata = createSessionMetadata(metadata);
+  const sessionExpiresAt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
   await pool.query(
-    "INSERT INTO auth_sessions (id, user_id, expires_at, device_label, device_type, browser, ip_hash) VALUES ($1, $2, to_timestamp($3), $4, $5, $6, $7)",
-    [tokenId, user.id, payload.exp, sessionMetadata.deviceLabel, sessionMetadata.deviceType, sessionMetadata.browser, sessionMetadata.ipHash]
+    "INSERT INTO auth_sessions (id, user_id, expires_at, device_label, device_type, browser, ip_hash) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    [tokenId, user.id, sessionExpiresAt, sessionMetadata.deviceLabel, sessionMetadata.deviceType, sessionMetadata.browser, sessionMetadata.ipHash]
   );
   return token;
 }
