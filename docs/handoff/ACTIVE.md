@@ -101,3 +101,16 @@ git log -8 --oneline
 ## Handoff instruction
 
 Read this file first. Verify branch head and CI status before changing code. Do not duplicate completed Session Management UI/API/BFF work. Continue on `feature/phase1-foundation`; do not merge to `main`, delete/reset database volumes, or deploy production without explicit instruction.
+
+
+## Email delivery reliability — 2026-12-08
+
+- Implemented bounded exponential-backoff retry in `services/api-gateway/src/email-delivery.ts` (default: 2 retries; max configurable 0–5; base delay 250ms).
+- Retries network failures, HTTP 429, and HTTP 5xx only; permanent 4xx responses fail immediately.
+- Reuses one `Idempotency-Key` across attempts to reduce duplicate sends if the provider accepted a request but the response was lost.
+- Added tests for transient 503 recovery, stable idempotency key, permanent 400 no-retry, retry exhaustion, and 429 recovery.
+- Commits: implementation `e042e2ec2900ac83bdff358a75d216edfd643050`; tests `b100972611626761abf6038cc8946da51d4959b5`.
+- CI run #143 was still running when this handoff was updated and was triggered for implementation commit only. Confirm a CI run against the current branch HEAD (including the test commit) before marking this item complete.
+- Next: verify Resend idempotency behavior and run full CI against current HEAD; then continue refresh-token rotation/reuse detection.
+
+- No merge to `main`, no production deployment, and no database-volume reset.
