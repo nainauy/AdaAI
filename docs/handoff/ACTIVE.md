@@ -138,3 +138,12 @@ Read this file first. Verify branch head and CI status before changing code. Do 
 - Latest CI runs #157–#161 were still running at handoff update. Do not mark this milestone QA-complete until a CI run against current branch HEAD passes all API/PostgreSQL tests, typecheck, build, E2E, and Desktop/Mobile Playwright.
 - Important follow-up: verify browser/client refresh orchestration is wired so expired 15-minute access cookies are refreshed transparently; test concurrent refresh behavior and logout after access-token expiry. Strict reuse detection intentionally revokes the session family if a replaced token is replayed.
 - No merge to `main`, no production deployment, and no database-volume reset.
+
+
+### Refresh orchestration follow-up — 2026-12-08
+
+- Completed browser-side refresh orchestration in `apps/web/src/app/page.tsx`: protected requests receiving 401 call the same-origin refresh BFF once, then retry the original request.
+- Added module-level single-flight promise so concurrent protected requests share one refresh operation rather than replaying the same refresh token concurrently.
+- Logout BFF now submits the HttpOnly refresh cookie to API Gateway; the API revokes the refresh family and server-side session even if the access JWT has expired.
+- The migration integration test now expects all seven ordered migrations, including `007_auth_refresh_tokens.sql`, and verifies the new `auth_refresh_tokens` table.
+- CI #165 is validating the updated migration assertions plus all source changes through commit `2a33f20427dbdc20817cd8d054a0066700ce6fa4`. API/PostgreSQL tests and typecheck passed; Build was running at the time of this update. E2E and browser tests remain pending.
