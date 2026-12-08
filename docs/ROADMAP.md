@@ -15,9 +15,9 @@
 - [x] Formal ordered migration runner with SHA-256 checksums, advisory locking, rollback, and focused unit tests
 - [x] PostgreSQL 17 integration validation for fresh install and legacy database upgrade (CI Run #47863288796 green)
 - [x] Registration/login abuse controls and distributed rate limiting
-- [ ] Email verification and password recovery (API/BFF/UI wired; registration email, verify/resend, forgot/reset endpoints implemented; full CI and PostgreSQL token lifecycle tests pending)
+- [x] Required email verification and password recovery API/BFF/UI; PostgreSQL token lifecycle tests and required-verification E2E + desktop/mobile Playwright passed (CI #139)
 - [x] Server-side session lifecycle, single-session revoke, revoke-all, and session management UI
-- [ ] Refresh-token rotation and reuse detection
+- [ ] Refresh-token rotation and reuse detection (next authentication milestone)
 - [ ] Streaming responses (SSE) and cancellation
 
 ## Phase 2 — Consumer experience
