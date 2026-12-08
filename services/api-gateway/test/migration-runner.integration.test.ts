@@ -95,7 +95,8 @@ test("upgrade of a legacy baseline preserves existing user data and applies only
       "003_auth_sessions.sql",
       "004_rate_limit_buckets.sql",
       "005_auth_session_metadata.sql",
-      "006_email_action_tokens.sql"
+      "006_email_action_tokens.sql",
+      "007_auth_refresh_tokens.sql"
     ]);
     const columns = await client.query<{ column_name: string }>(
       "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'auth_sessions'"
