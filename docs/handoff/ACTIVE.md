@@ -157,3 +157,13 @@ Read this file first. Verify branch head and CI status before changing code. Do 
 - Previous full source validation: CI #165 passed all 20 workflow steps for refresh orchestration commit `2a33f20427dbdc20817cd8d054a0066700ce6fa4`; CI #166 passed all 20 steps for the subsequent handoff-only commit.
 - Next after #167: review any race-condition findings; add logout-after-access-expiry coverage and browser-level single-flight refresh verification; then proceed to SSE streaming/cancellation.
 - No merge to `main`, no production deployment, and no database-volume reset.
+
+
+## Refresh-token concurrent QA follow-up — 2026-12-08
+
+- CI Run #167 on source/test commit `bb58f5c34124661f681ec3b08511f4e8dd280627`: API/PostgreSQL integration, typecheck, build, and Phase 1 E2E passed. Desktop/Mobile Playwright had one failure in the existing authentication browser test: shared runner IP exhausted the login IP rate-limit bucket, so the UI correctly showed HTTP 429 instead of the test's expected invalid-password / unverified-account message. This is test-environment contention, not a refresh-token assertion failure.
+- The new refresh-token lifecycle assertions and strict concurrent reuse assertions both passed in Phase 1 E2E on #167.
+- Fix: production default login IP limit remains 30 requests / 15 minutes; API now accepts `LOGIN_IP_RATE_LIMIT_MAX_HITS` with a floor of 30. QA-only Compose override sets it to 500 so browser scenarios sharing one hosted-runner IP do not consume one another's IP bucket. Account-level login limit remains 10 / 15 minutes and unchanged.
+- Fix commits: API configuration `4e97f9549e4a91739cc8bfd36b366f6b7582b02e`; QA Compose override `3ee500735fa7b7bd54d1bf952b9e573bd9c3ae2e`.
+- CI Runs #169 and #170 are validating the fix commits; do not mark refresh-token milestone QA-complete until at least the latest run validates all API/PostgreSQL tests, typecheck, build, E2E, and Desktop/Mobile Playwright.
+- No merge to `main`, no production deployment, and no database-volume reset.
