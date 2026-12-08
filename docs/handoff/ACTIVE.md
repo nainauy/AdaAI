@@ -114,3 +114,13 @@ Read this file first. Verify branch head and CI status before changing code. Do 
 - Next: verify Resend idempotency behavior and run full CI against current HEAD; then continue refresh-token rotation/reuse detection.
 
 - No merge to `main`, no production deployment, and no database-volume reset.
+
+## QA correction — Email delivery reliability verified — 2026-12-08
+
+- Supersedes the earlier pending-QA note in this file: CI Run #144 PASSED against test commit `b100972611626761abf6038cc8946da51d4959b5`, which includes implementation commit `e042e2ec2900ac83bdff358a75d216edfd643050`.
+- All 20 workflow steps passed: API unit tests + PostgreSQL migration integration, Compose validation, typecheck, build, Phase 1 E2E, and Desktop/Mobile Playwright browser QA.
+- CI Run #145 also PASSED the handoff documentation update. Evidence: https://github.com/nainauy/AdaAI/actions/runs/47958185913 and https://github.com/nainauy/AdaAI/actions/runs/47958223656.
+- Resend's official API supports `Idempotency-Key` on `POST /emails`; the same key and same payload are deduplicated for 24 hours. The adapter reuses the key within its bounded retry loop. Note: a new invocation generates a new UUID, so this is retry-loop idempotency, not durable deduplication across separate application requests. For cross-request deduplication, persist an event/request ID and derive the key from it.
+- Current branch HEAD at this QA check: `b8b55239da03da1762df8d56a7ef0078237ee326`.
+- Next authentication milestone remains refresh-token rotation and reuse detection with lifecycle E2E coverage.
+- No merge to `main`, no production deployment, and no database-volume reset.
