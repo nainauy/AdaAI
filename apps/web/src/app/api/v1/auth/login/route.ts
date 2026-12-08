@@ -17,7 +17,8 @@ export async function POST(request: Request) {
       });
     }
     const response = NextResponse.json({ user: data.user }, { status: upstream.status });
-    response.cookies.set("adaai_access_token", data.accessToken, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 7 });
+    response.cookies.set("adaai_access_token", data.accessToken, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 15 * 60 });
+    response.cookies.set("adaai_refresh_token", data.refreshToken, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/api/v1/auth", maxAge: 90 * 24 * 60 * 60 });
     return response;
   } catch { return NextResponse.json({ error: { message: "AdaAI services are temporarily unavailable." } }, { status: 502 }); }
 }
