@@ -239,5 +239,33 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   const afterRevokeAll = await request("/api/v1/auth/me", bCookie);
   assert.equal(afterRevokeAll.status, 401, "revoke-all must invalidate the current session");
 
+
+  // Refresh-token rotation and reuse detection: use a dedicated account so family revocation
+  // does not interfere with the session-management scenarios above.
+  const cEmail = email("refresh");
+  await register(cEmail);
+  const cLogin = await request("/api/v1/auth/login", undefined, {
+    method: "POST", body: JSON.stringify({ email: cEmail, password: "QA-password-123!" })
+  });
+  assert.equal(cLogin.status, 200);
+  const oldCookieHeader = cLogin.headers.getSetCookie().map(value => value.split(";")[0]).join("; ");
+  assert.match(oldCookieHeader, /adaai_access_token=/);
+  assert.match(oldCookieHeader, /adaai_refresh_token=/);
+  const firstRefresh = await request("/api/v1/auth/refresh", oldCookieHeader, { method: "POST" });
+  assert.equal(firstRefresh.status, 200, "valid refresh token should rotate successfully");
+  const newCookieHeader = firstRefresh.headers.getSetCookie().map(value => value.split(";")[0]).join("; ");
+  assert.match(newCookieHeader, /adaai_access_token=/);
+  assert.match(newCookieHeader, /adaai_refresh_token=/);
+  assert.notEqual(
+    newCookieHeader.match(/adaai_refresh_token=([^;]+)/)?.[1],
+    oldCookieHeader.match(/adaai_refresh_token=([^;]+)/)?.[1],
+    "refresh token must rotate on every successful refresh"
+  );
+  const replay = await request("/api/v1/auth/refresh", oldCookieHeader, { method: "POST" });
+  assert.equal(replay.status, 401, "replaying a rotated refresh token must be rejected");
+  assert.equal((await replay.json()).error.code, "REFRESH_TOKEN_REUSE_DETECTED");
+  const revokedFamilyAccess = await request("/api/v1/auth/me", newCookieHeader);
+  assert.equal(revokedFamilyAccess.status, 401, "refresh-token reuse must revoke the associated session family");
+
   console.log("PASS: registration, duplicate rejection, authentication, origin protection, distributed login rate limit, mock chat, persistence, history, cross-account isolation, logout");
 });
