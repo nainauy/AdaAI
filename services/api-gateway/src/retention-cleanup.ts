@@ -6,6 +6,7 @@ export type RetentionCleanupResult = {
   skipped: boolean;
   rateLimitBucketsDeleted: number;
   authSessionsDeleted: number;
+  emailActionTokensDeleted: number;
 };
 
 const CLEANUP_LOCK_ID = 73120421;
@@ -32,7 +33,7 @@ export async function runRetentionCleanup(database: CleanupDatabase): Promise<Re
     if (!lock.rows[0]?.locked) {
       await client.query("ROLLBACK");
       transactionOpen = false;
-      return { skipped: true, rateLimitBucketsDeleted: 0, authSessionsDeleted: 0 };
+      return { skipped: true, rateLimitBucketsDeleted: 0, authSessionsDeleted: 0, emailActionTokensDeleted: 0 };
     }
 
     // Keep expired rate-limit counters for one extra day for diagnosis.
@@ -40,8 +41,15 @@ export async function runRetentionCleanup(database: CleanupDatabase): Promise<Re
       "DELETE FROM rate_limit_buckets WHERE expires_at < now() - interval '1 day'"
     );
 
+    // Keep consumed or expired email action tokens for 30 days, then remove them.
+    const emailTokens = await client.query(
+      `DELETE FROM email_action_tokens
+       WHERE expires_at < now() - interval '30 days'
+          OR (consumed_at IS NOT NULL AND consumed_at < now() - interval '30 days')`
+    );
+
     // Preserve expired or revoked session records for at least 30 days.
-    // Active sessions are never eligible for deletion.
+    // Active sessions are never eligible for deletion; refresh tokens cascade with sessions.
     const sessions = await client.query(
       `DELETE FROM auth_sessions
        WHERE expires_at < now() - interval '30 days'
@@ -54,7 +62,8 @@ export async function runRetentionCleanup(database: CleanupDatabase): Promise<Re
     return {
       skipped: false,
       rateLimitBucketsDeleted: buckets.rowCount ?? 0,
-      authSessionsDeleted: sessions.rowCount ?? 0
+      authSessionsDeleted: sessions.rowCount ?? 0,
+      emailActionTokensDeleted: emailTokens.rowCount ?? 0
     };
   } catch (error) {
     if (transactionOpen) {
