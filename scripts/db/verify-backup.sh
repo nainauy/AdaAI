@@ -28,7 +28,7 @@ trap cleanup EXIT INT TERM
 
 # This throwaway PostgreSQL instance uses tmpfs, has no published port, and is never
 # attached to the project's Compose database volume.
-docker run --rm --detach --name "$container" \
+docker run --rm --detach --network none --name "$container" \
   --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=${RESTORE_CHECK_TMPFS_SIZE:-2g} \
   --env POSTGRES_USER=postgres \
   --env POSTGRES_PASSWORD="$temporary_password" \
