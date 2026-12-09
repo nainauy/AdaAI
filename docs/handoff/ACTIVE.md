@@ -2,22 +2,32 @@
 
 > Single source of truth for the next developer/IDE/AI. Read this file before changing code.
 
-- Updated: 2026-12-08
+## Current verified state — 2026-12-09 13:01 ICT
+
 - Repository: https://github.com/nainauy/AdaAI
 - Active branch: `feature/phase1-foundation`
-- Latest commit: `139c36f556aa3b8977a44a91fcd509fe5c0bc6e6` — corrected Phase 1 E2E login-rate-limit expectations to account for the unverified-login rejection and two verified logins before the invalid-password loop. CI QA-only environment fix is `9486244c8a668cd011bfa6d344152212e36c56a4`; authentication policy implementation is `d7ca68e4df3493848429f36a828d8fd95bc41b3d`.
-- CI Runs [#137](https://github.com/nainauy/AdaAI/actions/runs/47881350491) and [#138](https://github.com/nainauy/AdaAI/actions/runs/47881379429) failed at Phase 1 E2E on commit `9486244c8a668cd011bfa6d344152212e36c56a4`: the rate-limit assertion expected 401 on the eighth bad-password attempt, but the account bucket had already counted the unverified login (403), verified login, and second-device login. API tests (44/44), migration integration, typecheck, build, and Compose validation passed; Playwright was skipped after E2E failure. Fix is committed as `139c36f556aa3b8977a44a91fcd509fe5c0bc6e6`; rerun pending.
-- Latest verified CI before the required-verification policy change: [Run #124 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47876909695), validating commit `967af35d2f92546b1c3277f6d2486a443be7c67c`. CI for required-verification changes (`084b9abb39b4e6bf76cf96469c878e8d90e49c4d` through `d7ca68e4df3493848429f36a828d8fd95bc41b3d`) is running: [Run #134](https://github.com/nainauy/AdaAI/actions/runs/47880417988). Run #131 validated the earlier policy commit and is also in progress.
-- [Run #120 — FAILED](https://github.com/nainauy/AdaAI/actions/runs/47871637701) on commit `afa11eb30b580db402ab36be9de1e1138fefd1db`: API tests, PostgreSQL migration integration, typecheck, build and Phase 1 E2E passed; Playwright failed because `getByRole('alert')` matched two alerts on the reset-password page. Locator has been narrowed in commit `8294eb680a5658a3c96db6890edeed52b18e670a`.
-- CI Run #122 for `a40b7ee835fca47bcf961f9df10d77b2b45d6346` failed in expired-token fixture test #13 because `expires_at` was moved before `created_at`. Fixed in `967af35d2f92546b1c3277f6d2486a443be7c67c`. CI Run #124 passed all validation steps for the fix. Earlier migration baseline: [PostgreSQL 17 integration + full Phase 1 validation — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47863288796)
-- Previous verified baseline: `d77549320ec0502642d6ee2d0576087b154d7968`
-- Previous CI: [Run #84 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47813894361)
-- Previous CI: [Run #91 — PASSED](https://github.com/nainauy/AdaAI/actions/runs/47836380220)
-- CI #93: PASSED (15 steps; unit tests, typecheck, build, E2E, desktop/mobile browser QA) for the unit-test-only change.
-- PostgreSQL 17 integration validation is GREEN on CI Run #47863288796. Both fresh install and legacy `001_initial.sql` upgrade tests passed; the complete validation job also passed API unit tests, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright QA.
-- Email-auth API/BFF/UI are now wired: registration requests a verification email; endpoints cover verify/resend/forgot/reset; Web pages cover verification, forgot password, and reset password. Tokens are SHA-256 hashed, single-use and 30-minute expiry; reset revokes all sessions. API/UI validation is pending on CI Run #47868250067.
-- Duplicate migrations `002_auth_password.sql` and `005_session_device_metadata.sql` were removed; canonical migrations `002_password_hash.sql` and `005_auth_session_metadata.sql` remain.
+- Verified branch HEAD: `540c70733f4b3a9d923ed0bae45708c61758ca42` — `docs: mark privacy controls QA complete`.
+- CI Run #210 PASSED against that exact HEAD. All 17 validation stages passed, including Docker Compose validation, API unit + PostgreSQL migration integration, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright. Run: https://github.com/nainauy/AdaAI/actions/runs/48232620240
+- Privacy export/deletion implementation was validated by CI #209; the handoff-only commit was validated by CI #210.
+- Chat abuse guardrails (per-IP/account request quotas, daily quota, prompt cap, server-side output-token cap) were validated by CI #200.
+- SSE streaming/cancellation was validated by CI #191.
+- Refresh-token rotation/reuse detection, concurrent refresh handling, logout after access-token expiry, and browser single-flight refresh were validated by CI #181 and subsequent runs recorded below.
+- Email delivery retry reliability was validated by CI #144.
+- Required email verification and password recovery were validated by CI #139.
+- No merge to `main`, no production deployment, and no database-volume reset.
 
+## Next milestone — Usage metering foundation
+
+Implement auditable per-request usage records before subscription/billing work:
+1. Capture provider-reported model, prompt tokens, completion tokens, total tokens, request ID, latency, and outcome for non-streaming and streaming completions.
+2. For streaming, request provider usage in the terminal SSE usage chunk; parse it without leaking provider secrets or breaking downstream SSE semantics.
+3. Persist usage atomically with completed assistant-message persistence. Do not count aborted/failed generations as completed billable usage; preserve provider-reported partial usage separately only if explicitly modeled.
+4. Add user-scoped usage summary API with date range and pagination/aggregation; never expose another user's usage.
+5. Add deterministic mock-provider tests for usage present/missing, malformed usage, stream terminal usage, retries/failures, and cross-account isolation.
+6. Keep pricing/cost estimates separate from token facts; do not invent provider prices. Cost calculation requires versioned model pricing configuration and explicit currency.
+7. Run full CI and update this handoff before starting the next milestone.
+
+This is the next implementation target; it is not yet implemented or QA-passed.
 
 ## Latest QA update — 2026-12-08
 
