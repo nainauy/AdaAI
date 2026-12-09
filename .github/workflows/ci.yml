@@ -56,6 +56,12 @@ jobs:
         run: node --test tests/e2e/phase1.test.mjs
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
+      - name: Raise registration IP limit for browser QA only
+        env:
+          JWT_SECRET: qa-only-secret-that-is-long-enough-for-compose-validation
+          POSTGRES_PASSWORD: qa-only-database-password
+          REGISTER_IP_RATE_LIMIT_MAX_HITS: 500
+        run: docker compose -f docker-compose.yml -f docker-compose.qa.yml up --wait --no-deps --force-recreate -d api-gateway
       - name: Run desktop and mobile browser UX tests
         env:
           JWT_SECRET: qa-only-secret-that-is-long-enough-for-compose-validation
