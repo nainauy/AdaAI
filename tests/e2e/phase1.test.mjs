@@ -184,6 +184,45 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   assert.deepEqual(messageRows.map(m => m.role), ["user", "assistant"]);
   assert.equal(messageRows[0].content, "hello from account A");
 
+  const streamResponse = await request("/api/v1/chat/completions/stream", secondCookie, {
+    method: "POST",
+    body: JSON.stringify({ messages: [{ role: "user", content: "hello streamed" }] })
+  });
+  assert.equal(streamResponse.status, 200);
+  assert.match(streamResponse.headers.get("content-type") ?? "", /text\/event-stream/i);
+  const streamText = await streamResponse.text();
+  const streamedContent = streamText.split(/\r?\n/).filter(line => line.startsWith("data:")).map(line => line.slice(5).trim()).filter(data => data && data !== "[DONE]").map(data => {
+    try { return JSON.parse(data).choices?.[0]?.delta?.content ?? ""; } catch { return ""; }
+  }).join("");
+  assert.equal(streamedContent, "QA mock response: hello streamed");
+  assert.match(streamText, /data: \[DONE\]/);
+  const conversationEvent = streamText.split(/\r?\n/).find(line => line.startsWith("data:") && line.includes("conversationId"));
+  assert.ok(conversationEvent, "completed stream must include its persisted conversation ID");
+  const streamedConversationId = JSON.parse(conversationEvent.slice(5).trim()).conversationId;
+  assert.ok(streamedConversationId);
+  const streamedMessagesResponse = await request(`/api/v1/conversations/${streamedConversationId}/messages`, secondCookie);
+  assert.equal(streamedMessagesResponse.status, 200);
+  assert.deepEqual((await streamedMessagesResponse.json()).messages.map(message => message.role), ["user", "assistant"]);
+
+  const beforeCancelledStream = await request("/api/v1/conversations", secondCookie);
+  const beforeCancelledCount = (await beforeCancelledStream.json()).conversations.length;
+  const streamAbort = new AbortController();
+  const cancelledStream = await fetch(`${base}/api/v1/chat/completions/stream`, {
+    method: "POST",
+    headers: { origin, cookie: secondCookie, "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "cancel-stream" }] }),
+    signal: streamAbort.signal
+  });
+  assert.equal(cancelledStream.status, 200);
+  const cancelledReader = cancelledStream.body.getReader();
+  const firstStreamPart = await cancelledReader.read();
+  assert.equal(firstStreamPart.done, false, "stream should deliver a chunk before cancellation");
+  streamAbort.abort();
+  await cancelledReader.read().catch(() => {});
+  await new Promise(resolve => setTimeout(resolve, 150));
+  const afterCancelledStream = await request("/api/v1/conversations", secondCookie);
+  assert.equal((await afterCancelledStream.json()).conversations.length, beforeCancelledCount, "cancelled streams must not persist partial conversations");
+
   const b = await register(bEmail);
   const chatB = await request("/api/v1/chat/completions", b.cookie, {
     method: "POST",
