@@ -219,3 +219,28 @@ Read this file first. Verify branch head and CI status before changing code. Do 
 - E2E coverage verifies incremental SSE chunks, conversation persistence after completion, and that cancelling a partial stream does not persist an incomplete assistant response.
 - Cookie attributes and Same-Origin/CSRF boundaries were reviewed before SSE work; no gap was found in the reviewed handlers. Existing cross-origin mutation E2E coverage remains in place.
 - Next: production security/privacy/observability and backup/restore readiness review; assess provider limits and stream timeout behavior. No merge to `main`, no production deployment, and no database-volume reset.
+
+
+## Production readiness review — static assessment — 2026-12-09
+
+Scope: reviewed the latest `feature/phase1-foundation` HEAD (`328fc47dd5c273429845df59119659771af1c400`), Compose and container builds, API/Web/Model Gateway auth and chat paths, migration/retention code, schemas, CI, and project documentation. This is a code/configuration review; no production environment, infrastructure, provider account, or live backup was available to inspect.
+
+### Findings — do not launch publicly until addressed
+
+1. **Provider cost and abuse controls:** authentication endpoints have distributed rate limits, but chat completions have no per-user/IP quota, concurrency cap, or token/cost budget. An authenticated account can repeatedly trigger provider spend. Add usage accounting, limits, and alertable thresholds before public exposure.
+2. **Privacy lifecycle:** there is no user/account deletion workflow or conversation/message retention policy. Current scheduled cleanup covers expired rate-limit buckets and old auth sessions only; consumed/expired `email_action_tokens` are not cleaned up. Define user-visible export/deletion, retention windows, and cleanup for prompts, messages, email tokens, refresh/session metadata, and backups.
+3. **Backup and recovery:** no backup automation, encryption/retention configuration, restore runbook, or restore-drill evidence is present in the repository. Establish managed PostgreSQL backups and validate recovery against an agreed RPO/RTO before production data is stored.
+4. **Production edge/security configuration:** Compose is a development stack: Web and API ports are published without a loopback bind, there is no TLS/reverse-proxy deployment configuration or centrally applied CSP/HSTS/frame/referrer headers, and no managed-secret deployment instructions. Use a production edge that terminates TLS, restricts direct API access, configures trusted proxy CIDRs, sets security headers, and injects unique secrets.
+5. **Operations visibility:** gateways use structured application logs and there is an API/database health route, but no metrics, traces, dashboards, alert rules, or provider/dependency readiness checks are defined. Model Gateway `/health` is static; it does not verify provider configuration or reachability. Define SLOs and alerts for failures, latency, saturation, spend, and database health.
+6. **Build/release controls:** CI installs with `--no-frozen-lockfile` and does not publish an immutable deploy artifact or run an explicit dependency/security scan. Lock and audit dependencies, build once, and promote the same image by digest through environments.
+
+### Controls confirmed in reviewed code
+
+- Access/refresh tokens are HttpOnly cookies; Secure is enabled in production, SameSite is Lax for access and Strict for refresh, and the refresh cookie is path-scoped.
+- Cookie-authenticated BFF mutations enforce same-origin requests in production; cross-origin E2E coverage exists.
+- Access tokens are short-lived and backed by revocable database sessions; refresh tokens are hashed, rotated, and family-revoked on reuse.
+- Authentication endpoints use PostgreSQL-backed rate limits; registration/login IP limits retain production defaults separate from QA overrides.
+- Conversation reads are owner-scoped; chat input/body sizes are bounded; provider keys remain in Model Gateway; stream cancellation and downstream-drain backpressure are implemented and covered by CI.
+- Migration runner serializes schema changes and rejects edits to previously applied migrations.
+
+**Assessment:** strong Phase 1 foundation, not production-ready yet. No confirmed cross-account read path or cookie-CSRF bypass was found in this static review. Prioritize chat spend controls, privacy/deletion and retention, backup/restore, then production edge and observability. No production deployment, main merge, or database-volume reset was performed.
