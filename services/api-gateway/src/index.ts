@@ -259,6 +259,136 @@ app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"as
   const client=await pool.connect();let savedConversationId=conversationId;try{await client.query("BEGIN");if(!savedConversationId){const created=await client.query("INSERT INTO conversations(user_id,title) VALUES($1,$2) RETURNING id",[request.authUser!.id,lastUser.content.trim().slice(0,80)||"New conversation"]);savedConversationId=created.rows[0].id;}else{await client.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 FOR UPDATE",[savedConversationId,request.authUser!.id]);}await client.query("INSERT INTO messages(conversation_id,role,content) VALUES($1,'user',$2),($1,'assistant',$3)",[savedConversationId,lastUser.content,answer]);await client.query("UPDATE conversations SET updated_at=now() WHERE id=$1",[savedConversationId]);await client.query("COMMIT");}catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}return {...payload,conversationId:savedConversationId};
  }catch(error){request.log.error(error);return reply.code(502).send({error:{message:"AdaAI could not complete or save this response. Please try again."}});}
 });
+
+app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"assistant";content:string}>}}>(
+  "/v1/chat/completions/stream",
+  {preHandler:authenticate},
+  async(request,reply)=>{
+    const input=parseChatInput(request.body);
+    if(!input)return reply.code(400).send({error:{message:"Provide 1–100 valid messages, a user message, and a valid conversation ID (maximum 20,000 characters per message)."}});
+    const {messages,conversationId}=input;
+    const lastUser=[...messages].reverse().find(m=>m.role==="user")!;
+    if(conversationId){
+      const own=await pool.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 AND archived_at IS NULL",[conversationId,request.authUser!.id]);
+      if(!own.rowCount)return reply.code(404).send({error:{message:"Conversation not found."}});
+    }
+    const abort=new AbortController();
+    const abortOnClose=()=>{if(!reply.raw.writableEnded)abort.abort();};
+    reply.raw.on("close",abortOnClose);
+    let reader:ReadableStreamDefaultReader<Uint8Array>|undefined;
+    const waitForDrain=()=>new Promise<void>(resolve=>{
+      const done=()=>{
+        reply.raw.off("drain",done);
+        reply.raw.off("close",done);
+        abort.signal.removeEventListener("abort",done);
+        resolve();
+      };
+      reply.raw.once("drain",done);
+      reply.raw.once("close",done);
+      abort.signal.addEventListener("abort",done,{once:true});
+    });
+    const write=async(value:string)=>{
+      if(abort.signal.aborted||reply.raw.destroyed)return false;
+      if(!reply.raw.write(value))await waitForDrain();
+      return !abort.signal.aborted&&!reply.raw.destroyed;
+    };
+    let hijacked=false;
+    try{
+      const upstream=await fetch(`${modelGateway}/internal/chat/completions/stream`,{
+        method:"POST",
+        headers:{"content-type":"application/json"},
+        body:JSON.stringify({messages}),
+        signal:AbortSignal.any([abort.signal,AbortSignal.timeout(60000)])
+      });
+      if(!upstream.ok){
+        const payload=await upstream.text();
+        reply.raw.off("close",abortOnClose);
+        return reply.code(upstream.status).header("content-type",upstream.headers.get("content-type")??"application/json").send(payload);
+      }
+      if(!upstream.body)return reply.code(502).send({error:{message:"Model provider returned no stream."}});
+      reader=upstream.body.getReader();
+      reply.hijack();
+      hijacked=true;
+      reply.raw.writeHead(200,{"content-type":"text/event-stream; charset=utf-8","cache-control":"no-cache, no-transform","x-accel-buffering":"no"});
+      const decoder=new TextDecoder();
+      let pending="";
+      let answer="";
+      let providerDone=false;
+      let streamFailed=false;
+      const processFrame=async(frame:string)=>{
+        const lines=frame.split(/\r?\n/);
+        const data=lines.filter(line=>line.startsWith("data:")).map(line=>line.slice(5).trimStart()).join("\n");
+        if(data==="[DONE]"){providerDone=true;return true;}
+        if(data){
+          try{
+            const payload=JSON.parse(data) as {error?:{message?:string};choices?:Array<{delta?:{content?:unknown}}>};
+            if(payload.error)throw new Error(payload.error.message??"Model stream failed.");
+            const delta=payload.choices?.[0]?.delta?.content;
+            if(typeof delta==="string"){
+              answer+=delta;
+              if(answer.length>250000)throw new Error("Model response exceeded the streaming limit.");
+            }
+          }catch(error){
+            if(error instanceof SyntaxError){/* Preserve provider event data that is not a JSON delta. */}
+            else throw error;
+          }
+        }
+        return await write(frame+"\n\n");
+      };
+      streamLoop: while(!abort.signal.aborted&&!reply.raw.destroyed){
+        const part=await reader.read();
+        if(part.done)break;
+        pending+=decoder.decode(part.value,{stream:true});
+        for(;;){
+          const boundary=pending.match(/\r?\n\r?\n/);
+          if(!boundary||boundary.index===undefined)break;
+          const frame=pending.slice(0,boundary.index);
+          pending=pending.slice(boundary.index+boundary[0].length);
+          if(frame&&!await processFrame(frame)){streamFailed=true;break streamLoop;}
+          if(providerDone)break streamLoop;
+        }
+      }
+      if(!abort.signal.aborted&&!reply.raw.destroyed&&!streamFailed&&pending.trim()){
+        const tail=decoder.decode();
+        const finalFrame=pending+tail;
+        if(finalFrame.trim()&&!await processFrame(finalFrame))streamFailed=true;
+      }
+      if(abort.signal.aborted||reply.raw.destroyed)return;
+      if(streamFailed)throw new Error("Client disconnected while streaming.");
+      if(!providerDone)throw new Error("Model provider ended the stream before completion.");
+      const client=await pool.connect();
+      let savedConversationId=conversationId;
+      try{
+        await client.query("BEGIN");
+        if(!savedConversationId){
+          const created=await client.query("INSERT INTO conversations(user_id,title) VALUES($1,$2) RETURNING id",[request.authUser!.id,lastUser.content.trim().slice(0,80)||"New conversation"]);
+          savedConversationId=created.rows[0].id;
+        }else{
+          await client.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 FOR UPDATE",[savedConversationId,request.authUser!.id]);
+        }
+        await client.query("INSERT INTO messages(conversation_id,role,content) VALUES($1,'user',$2),($1,'assistant',$3)",[savedConversationId,lastUser.content,answer]);
+        await client.query("UPDATE conversations SET updated_at=now() WHERE id=$1",[savedConversationId]);
+        await client.query("COMMIT");
+      }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+      if(await write(`event: adaai.conversation\ndata: ${JSON.stringify({conversationId:savedConversationId})}\n\n`)){
+        await write("data: [DONE]\n\n");
+      }
+    }catch(error){
+      request.log.error(error);
+      if(hijacked&&!abort.signal.aborted&&!reply.raw.destroyed){
+        await write(`event: error\ndata: ${JSON.stringify({error:{message:"AdaAI could not complete or save this response. Please try again."}})}\n\n`);
+      }else if(!reply.sent&&!reply.raw.headersSent){
+        return reply.code(502).send({error:{message:"AdaAI services are temporarily unavailable."}});
+      }
+    }finally{
+      reply.raw.off("close",abortOnClose);
+      if(abort.signal.aborted)await reader?.cancel().catch(()=>{});
+      reader?.releaseLock();
+      if(hijacked&&!reply.raw.destroyed&&!reply.raw.writableEnded)reply.raw.end();
+    }
+  }
+);
+
 let stopRetentionCleanup: (() => void) | undefined;
 app.addHook("onClose",async()=>{stopRetentionCleanup?.();await pool.end();});
 async function start(){await initializeDatabase();stopRetentionCleanup=startRetentionCleanup(pool);await app.listen({port,host:"0.0.0.0"});}
