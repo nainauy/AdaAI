@@ -208,3 +208,14 @@ Read this file first. Verify branch head and CI status before changing code. Do 
 - Latest validated source commit: `81bf7a0e64cc058cc69d7164d9829446798423c5` on `feature/phase1-foundation`.
 - Next: inspect refresh cookie attributes and CSRF boundaries, then start SSE streaming with cancellation, disconnect cleanup, and bounded backpressure tests.
 - No merge to `main`, no production deployment, and no database-volume reset.
+
+
+## SSE streaming and cancellation QA completed — 2026-12-09
+
+- CI Run #191 PASSED on source/test commit `9208b76460e68d7606e28547af59c30feed48bc1`: https://github.com/nainauy/AdaAI/actions/runs/48224682526
+- All validation stages passed: API unit + PostgreSQL migration integration, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright browser QA.
+- Added authenticated streaming through Model Gateway, API Gateway, Web BFF, and browser UI. The UI renders deltas incrementally and supports cancellation; completed assistant messages are persisted before the terminal completion event is sent.
+- Client disconnects abort upstream model requests. Both gateway layers read incrementally and wait for downstream drain before reading more, bounding in-flight stream buffering.
+- E2E coverage verifies incremental SSE chunks, conversation persistence after completion, and that cancelling a partial stream does not persist an incomplete assistant response.
+- Cookie attributes and Same-Origin/CSRF boundaries were reviewed before SSE work; no gap was found in the reviewed handlers. Existing cross-origin mutation E2E coverage remains in place.
+- Next: production security/privacy/observability and backup/restore readiness review; assess provider limits and stream timeout behavior. No merge to `main`, no production deployment, and no database-volume reset.
