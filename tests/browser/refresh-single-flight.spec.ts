@@ -57,7 +57,7 @@ test("browser: concurrent protected requests share one refresh after access expi
   // the same in-flight refresh promise rather than rotating one cookie twice.
   await Promise.all([
     page.getByRole("button", { name: "Sessions" }).click(),
-    page.locator(".history button").first().click()
+    page.locator(".history button").first().evaluate(button => (button as HTMLButtonElement).click())
   ]);
 
   await expect(page.getByRole("dialog", { name: "Signed-in sessions" })).toBeVisible();
