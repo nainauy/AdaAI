@@ -45,7 +45,8 @@ async function enforceRateLimit(
 app.get("/health", async (_request, reply) => { try { await pool.query("SELECT 1"); return { status: "ok", service: "api-gateway", database: "ok" }; } catch { return reply.code(503).send({ status: "degraded", service: "api-gateway", database: "unavailable" }); } });
 
 app.post<{Body:{email?:string;password?:string;displayName?:string}}>("/v1/auth/register",async(request,reply)=>{
- if(!await enforceRateLimit(request,reply,"register:ip",request.ip,10,3600))return;
+ const registerIpLimit=Math.max(10,Number(process.env.REGISTER_IP_RATE_LIMIT_MAX_HITS)||10);
+ if(!await enforceRateLimit(request,reply,"register:ip",request.ip,registerIpLimit,3600))return;
  const input=parseRegisterInput(request.body);
  if(!input)return reply.code(400).send({error:{message:"Enter a valid email, a password of 12–128 characters, and a name of at most 100 characters."}});
  const {email,password,displayName}=input;
