@@ -41,3 +41,16 @@ test("chat accepts a bounded conversation with a user message", () => {
   const id = "9d3a9d15-3aef-4cc4-a8d0-49c35e8d4e11";
   assert.deepEqual(parseChatInput({ conversationId: id, messages: [{ role: "user", content: "Hello" }] }), { conversationId: id, messages: [{ role: "user", content: "Hello" }] });
 });
+test("chat enforces a 50,000-character total prompt cap across messages", () => {
+  const withinLimit = parseChatInput({ messages: [
+    { role: "user", content: "x".repeat(20000) },
+    { role: "assistant", content: "x".repeat(20000) },
+    { role: "user", content: "x".repeat(10000) }
+  ] });
+  assert.ok(withinLimit);
+  assert.equal(parseChatInput({ messages: [
+    { role: "user", content: "x".repeat(20000) },
+    { role: "assistant", content: "x".repeat(20000) },
+    { role: "user", content: "x".repeat(10001) }
+  ] }), null);
+});
