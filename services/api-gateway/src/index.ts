@@ -217,6 +217,56 @@ app.post<{Body:{token?:string;password?:string}}>( "/v1/auth/password/reset", as
   finally { client.release(); }
 });
 
+app.get("/v1/account/export",{preHandler:authenticate},async request=>{
+  const userResult=await pool.query(
+    "SELECT id,email,display_name,auth_provider,created_at,updated_at,email_verified_at FROM users WHERE id=$1",
+    [request.authUser!.id]
+  );
+  const preferencesResult=await pool.query(
+    "SELECT locale,theme,default_model,updated_at FROM user_preferences WHERE user_id=$1",
+    [request.authUser!.id]
+  );
+  const conversationsResult=await pool.query(
+    `SELECT c.id,c.title,c.created_at,c.updated_at,c.archived_at,
+       COALESCE(json_agg(json_build_object('id',m.id,'role',m.role,'content',m.content,'createdAt',m.created_at) ORDER BY m.created_at)
+         FILTER (WHERE m.id IS NOT NULL),'[]'::json) AS messages
+     FROM conversations c
+     LEFT JOIN messages m ON m.conversation_id=c.id
+     WHERE c.user_id=$1
+     GROUP BY c.id
+     ORDER BY c.created_at`,
+    [request.authUser!.id]
+  );
+  const sessionsResult=await pool.query(
+    "SELECT id,device_label,device_type,browser,created_at,expires_at,revoked_at FROM auth_sessions WHERE user_id=$1 ORDER BY created_at",
+    [request.authUser!.id]
+  );
+  return {
+    exportedAt:new Date().toISOString(),
+    user:userResult.rows[0]??null,
+    preferences:preferencesResult.rows[0]??null,
+    conversations:conversationsResult.rows,
+    sessions:sessionsResult.rows
+  };
+});
+app.delete<{Body:{password?:string}}>(
+  "/v1/account",
+  {preHandler:authenticate},
+  async(request,reply)=>{
+    const userId=request.authUser!.id;
+    if(!await enforceRateLimit(request,reply,"account-delete:user",userId,3,3600))return;
+    const password=request.body?.password;
+    if(typeof password!=="string"||password.length<12||password.length>128)
+      return reply.code(400).send({error:{message:"Enter your current password to confirm account deletion."}});
+    const found=await pool.query("SELECT password_hash,auth_provider FROM users WHERE id=$1",[userId]);
+    const row=found.rows[0] as {password_hash:string|null;auth_provider:string|null}|undefined;
+    if(!row||row.auth_provider!=="password"||!row.password_hash||!await bcrypt.compare(password,row.password_hash))
+      return reply.code(401).send({error:{message:"Your password could not be verified."}});
+    const deleted=await pool.query("DELETE FROM users WHERE id=$1 AND password_hash=$2 RETURNING id",[userId,row.password_hash]);
+    if(!deleted.rowCount)return reply.code(409).send({error:{message:"Account changed while deletion was being confirmed. Please try again."}});
+    return {ok:true};
+  }
+);
 app.get("/v1/auth/me",{preHandler:authenticate},async request=>({user:request.authUser}));
 app.post<{Body:{refreshToken?:string}}>("/v1/auth/logout",async(request,reply)=>{
   const raw = request.body?.refreshToken;
