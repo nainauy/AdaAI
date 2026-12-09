@@ -12,6 +12,9 @@ services:
       MODEL_GATEWAY_URL: http://model-gateway:4100
       DATABASE_URL: "postgres://adaai:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/adaai"
       JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in .env}"
+      CHAT_IP_RATE_LIMIT_MAX_HITS: ${CHAT_IP_RATE_LIMIT_MAX_HITS:-60}
+      CHAT_USER_RATE_LIMIT_MAX_HITS: ${CHAT_USER_RATE_LIMIT_MAX_HITS:-20}
+      CHAT_USER_DAILY_RATE_LIMIT_MAX_HITS: ${CHAT_USER_DAILY_RATE_LIMIT_MAX_HITS:-100}
     depends_on:
       model-gateway: { condition: service_started }
       postgres: { condition: service_healthy }
@@ -23,6 +26,7 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      MODEL_MAX_OUTPUT_TOKENS: ${MODEL_MAX_OUTPUT_TOKENS:-2048}
   postgres:
     image: postgres:17-alpine
     environment:
