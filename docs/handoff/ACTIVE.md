@@ -257,3 +257,15 @@ Scope: reviewed the latest `feature/phase1-foundation` HEAD (`328fc47dd5c2734298
 - This partially supersedes finding 1 in the static production-readiness review: request quotas and per-call output limits now exist; exact spend accounting, provider-side budget configuration, and concurrency limits remain open.
 - CI Run #200 PASSED against source/test commit `528a83b6e42c8fd4bb73e15c1c5bc1176a028cbf`: https://github.com/nainauy/AdaAI/actions/runs/48227796510. All validation stages passed: API + PostgreSQL integration, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright. The handoff-only update is being validated separately.
 - No merge to `main`, no production deployment, and no database-volume reset.
+
+
+## Privacy controls — implementation added, QA pending — 2026-12-09
+
+- Added authenticated `GET /api/v1/account/export`: downloads JSON with profile, preferences, conversations/messages, and session metadata. Responses are marked private/no-store and use a fixed attachment filename.
+- Added self-service account deletion through `DELETE /api/v1/account`, requiring the current password and same-origin BFF request. On success the user row is deleted; PostgreSQL cascades remove conversations/messages, preferences, email action tokens, sessions, and refresh tokens. The BFF clears both auth cookies. Only password-authenticated accounts can use this flow; other auth providers need a provider-specific reauthentication method.
+- Added a data controls panel to the signed-in UI with export and deletion actions. The confirmation requires the current password and explains that deletion cannot be undone.
+- Retention cleanup now removes consumed or expired `email_action_tokens` after 30 days; tests cover cleanup and rollback behavior. Conversation/message content remains until the account owner deletes the account; no automatic content-retention period was invented.
+- Added E2E coverage for export content, no-store headers, rejection of a wrong deletion password, successful deletion, cookie clearing, invalidated session, and inability to log in again.
+- Privacy lifecycle finding in the static production review is partially addressed. The process does not purge data from provider-side backups; backup retention, deletion propagation, and account deletion support for federated providers remain open before production.
+- Current source/test commit: `3cc61da2e085e366f29959e3b7ffa13dbd7a1f2a`. CI is pending. Do not mark complete until API/PostgreSQL integration, typecheck, build, Phase 1 E2E, and Desktop/Mobile Playwright pass.
+- No merge to `main`, no production deployment, and no database-volume reset.
