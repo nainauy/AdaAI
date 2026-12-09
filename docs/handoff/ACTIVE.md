@@ -196,3 +196,15 @@ Read this file first. Verify branch head and CI status before changing code. Do 
 - Test commit: `f473f78a25c8d804955db61dec5cdaeaac37e5c7`.
 - QA is pending. Confirm the full CI workflow passes API/PostgreSQL integration, typecheck, build, Phase 1 E2E, and Desktop/Mobile Playwright before marking this coverage complete.
 - No merge to `main`, no production deployment, and no database-volume reset.
+
+
+## Logout expiry and browser single-flight QA completed — 2026-12-09
+
+- CI Run #181 PASSED on commit `81bf7a0e64cc058cc69d7164d9829446798423c5`: https://github.com/nainauy/AdaAI/actions/runs/48222451029
+- All 20 validation steps passed, including API + PostgreSQL migration tests, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright.
+- The logout-after-access-expiry scenario and browser concurrent protected-request single-flight scenario passed.
+- Browser QA showed registration IP rate limiting shared the runner bucket with Phase 1 E2E. Added a configurable registration IP cap with production default 10; CI keeps that default during Phase 1 E2E and raises it to 500 only when recreating api-gateway immediately before browser QA. Login IP QA override remains scoped to the QA compose file; account limits and production defaults are unchanged.
+- Test adjustment: the history action is invoked as a DOM event while the Sessions dialog is open, so both protected requests are initiated concurrently even though the dialog overlay covers the history control.
+- Latest validated source commit: `81bf7a0e64cc058cc69d7164d9829446798423c5` on `feature/phase1-foundation`.
+- Next: inspect refresh cookie attributes and CSRF boundaries, then start SSE streaming with cancellation, disconnect cleanup, and bounded backpressure tests.
+- No merge to `main`, no production deployment, and no database-volume reset.
