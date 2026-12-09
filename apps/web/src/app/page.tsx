@@ -46,7 +46,7 @@ export default function Home() {
   const controller=new AbortController();
   streamAbortRef.current=controller;
   try{
-   const r=await fetchWithSession("/api/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({messages:next,...(activeId?{conversationId:activeId}:{})}),signal:controller.signal});
+   const r=await fetchWithSession("/api/v1/chat/completions/stream",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({messages:next,...(activeId?{conversationId:activeId}:{})}),signal:controller.signal});
    if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error?.message??`Request failed (${r.status})`);}
    if(!r.body)throw new Error("AdaAI returned an empty stream.");
    const reader=r.body.getReader();
