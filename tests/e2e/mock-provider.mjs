@@ -1,4 +1,5 @@
 import http from "node:http";
+import { once } from "node:events";
 
 const server = http.createServer(async (req, res) => {
   if (req.url === "/health") {
@@ -16,6 +17,20 @@ const server = http.createServer(async (req, res) => {
   }
   const lastUser = [...(body.messages ?? [])].reverse().find(m => m.role === "user");
   const content = lastUser ? `QA mock response: ${lastUser.content}` : "QA mock response";
+  if (body.stream === true) {
+    const streamContent = lastUser?.content === "cancel-stream" ? "partial response ".repeat(80) : content;
+    res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" });
+    for (let offset = 0; offset < streamContent.length; offset += 8) {
+      if (res.destroyed || res.writableEnded) return;
+      const data = JSON.stringify({ choices: [{ index: 0, delta: { content: streamContent.slice(offset, offset + 8) }, finish_reason: null }] });
+      if (!res.write(`data: ${data}\n\n`)) await Promise.race([once(res, "drain"), once(res, "close")]);
+      await new Promise(resolve => setTimeout(resolve, 15));
+    }
+    if (res.destroyed || res.writableEnded) return;
+    const finalChunk = JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] });
+    res.end(`data: ${finalChunk}\n\ndata: [DONE]\n\n`);
+    return;
+  }
   res.writeHead(200, { "content-type": "application/json" });
   res.end(JSON.stringify({
     id: "chatcmpl-adaai-qa",
