@@ -246,7 +246,7 @@ Scope: reviewed the latest `feature/phase1-foundation` HEAD (`328fc47dd5c2734298
 **Assessment:** strong Phase 1 foundation, not production-ready yet. No confirmed cross-account read path or cookie-CSRF bypass was found in this static review. Prioritize chat spend controls, privacy/deletion and retention, backup/restore, then production edge and observability. No production deployment, main merge, or database-volume reset was performed.
 
 
-## Chat usage guardrails — implementation added, QA pending — 2026-12-09
+## Chat usage guardrails — QA completed — 2026-12-09
 
 - Added PostgreSQL-backed fixed-window quotas shared by JSON and SSE chat endpoints: per IP 60 requests/15 minutes, per account 20 requests/15 minutes, and per account 100 requests/24 hours by default. Exhaustion returns HTTP 429 with Retry-After.
 - Limits are configurable with `CHAT_IP_RATE_LIMIT_MAX_HITS`, `CHAT_USER_RATE_LIMIT_MAX_HITS`, and `CHAT_USER_DAILY_RATE_LIMIT_MAX_HITS`; values are bounded in the API. The bucket keys are hashed using the configured rate-limit secret.
@@ -255,5 +255,5 @@ Scope: reviewed the latest `feature/phase1-foundation` HEAD (`328fc47dd5c2734298
 - Commits: API quotas `0e4b853802a6305b355c840eb69328c22f4c478e`; prompt cap `ac21adbfc4cc3d99af94211dfd178fb2d4fd1139`; model output cap `6090f059e210c8ea23e0caeefedbbd8090690179`; Compose settings `189fe02fcb0c133c47d9e500618116d8fc700683`; env docs `ea71e956a3f96ae5cc05c0eeb725e3ca30d660f9`; prompt-cap test `528a83b6e42c8fd4bb73e15c1c5bc1176a028cbf`.
 - These request ceilings reduce abuse and bound output, but do not meter actual token usage or guarantee a monthly dollar budget. They also do not cap simultaneous in-flight requests. Configure provider-side spend alerts/limits and add usage accounting/concurrency control before public launch.
 - This partially supersedes finding 1 in the static production-readiness review: request quotas and per-call output limits now exist; exact spend accounting, provider-side budget configuration, and concurrency limits remain open.
-- Full CI for current HEAD is pending. Do not mark this guardrail milestone QA-complete until API/PostgreSQL integration, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright pass.
+- CI Run #200 PASSED against source/test commit `528a83b6e42c8fd4bb73e15c1c5bc1176a028cbf`: https://github.com/nainauy/AdaAI/actions/runs/48227796510. All validation stages passed: API + PostgreSQL integration, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright. The handoff-only update is being validated separately.
 - No merge to `main`, no production deployment, and no database-volume reset.
