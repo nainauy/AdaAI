@@ -42,6 +42,17 @@ async function enforceRateLimit(
   return false;
 }
 
+function configuredLimit(name: string, fallback: number, ceiling: number): number {
+  const value = Number(process.env[name]);
+  return Number.isInteger(value) && value > 0 ? Math.min(value, ceiling) : fallback;
+}
+
+async function enforceChatRateLimits(request: FastifyRequest, reply: FastifyReply, userId: string): Promise<boolean> {
+  if (!await enforceRateLimit(request, reply, "chat:ip", request.ip, configuredLimit("CHAT_IP_RATE_LIMIT_MAX_HITS", 60, 1000), 900)) return false;
+  if (!await enforceRateLimit(request, reply, "chat:user", userId, configuredLimit("CHAT_USER_RATE_LIMIT_MAX_HITS", 20, 500), 900)) return false;
+  return enforceRateLimit(request, reply, "chat:user:daily", userId, configuredLimit("CHAT_USER_DAILY_RATE_LIMIT_MAX_HITS", 100, 5000), 86400);
+}
+
 app.get("/health", async (_request, reply) => { try { await pool.query("SELECT 1"); return { status: "ok", service: "api-gateway", database: "ok" }; } catch { return reply.code(503).send({ status: "degraded", service: "api-gateway", database: "unavailable" }); } });
 
 app.post<{Body:{email?:string;password?:string;displayName?:string}}>("/v1/auth/register",async(request,reply)=>{
@@ -253,7 +264,7 @@ app.post<{Body:{title?:string}}>("/v1/conversations",{preHandler:authenticate},a
 app.get("/v1/conversations",{preHandler:authenticate},async request=>{const r=await pool.query("SELECT id,title,created_at,updated_at FROM conversations WHERE user_id=$1 AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 100",[request.authUser!.id]);return {conversations:r.rows};});
 app.get<{Params:{id:string}}>("/v1/conversations/:id/messages",{preHandler:authenticate},async(request,reply)=>{const own=await pool.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 AND archived_at IS NULL",[request.params.id,request.authUser!.id]);if(!own.rowCount)return reply.code(404).send({error:{message:"Conversation not found."}});const r=await pool.query("SELECT id,role,content,created_at FROM messages WHERE conversation_id=$1 AND role IN ('user','assistant') ORDER BY created_at ASC LIMIT 500",[request.params.id]);return {messages:r.rows};});
 app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"assistant";content:string}>}}>("/v1/chat/completions",{preHandler:authenticate},async(request,reply)=>{
- const input=parseChatInput(request.body);if(!input)return reply.code(400).send({error:{message:"Provide 1–100 valid messages, a user message, and a valid conversation ID (maximum 20,000 characters per message)."}});const {messages,conversationId}=input;const lastUser=[...messages].reverse().find(m=>m.role==="user")!;
+ const input=parseChatInput(request.body);if(!input)return reply.code(400).send({error:{message:"Provide 1–100 valid messages within the total prompt size limit, and a valid conversation ID."}});if(!await enforceChatRateLimits(request,reply,request.authUser!.id))return;const {messages,conversationId}=input;const lastUser=[...messages].reverse().find(m=>m.role==="user")!;
  if(conversationId){const own=await pool.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 AND archived_at IS NULL",[conversationId,request.authUser!.id]);if(!own.rowCount)return reply.code(404).send({error:{message:"Conversation not found."}});}
  try{const upstream=await fetch(`${modelGateway}/internal/chat/completions`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({messages}),signal:AbortSignal.timeout(60000)});const payload=await upstream.json().catch(()=>({error:{message:"Invalid response from model gateway."}}));if(!upstream.ok)return reply.code(upstream.status).send(payload);const answer=(payload as {choices?:Array<{message?:{content?:unknown}}>}).choices?.[0]?.message?.content;if(typeof answer!=="string")return reply.code(502).send({error:{message:"The model provider returned an unexpected response."}});
   const client=await pool.connect();let savedConversationId=conversationId;try{await client.query("BEGIN");if(!savedConversationId){const created=await client.query("INSERT INTO conversations(user_id,title) VALUES($1,$2) RETURNING id",[request.authUser!.id,lastUser.content.trim().slice(0,80)||"New conversation"]);savedConversationId=created.rows[0].id;}else{await client.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 FOR UPDATE",[savedConversationId,request.authUser!.id]);}await client.query("INSERT INTO messages(conversation_id,role,content) VALUES($1,'user',$2),($1,'assistant',$3)",[savedConversationId,lastUser.content,answer]);await client.query("UPDATE conversations SET updated_at=now() WHERE id=$1",[savedConversationId]);await client.query("COMMIT");}catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}return {...payload,conversationId:savedConversationId};
@@ -265,7 +276,8 @@ app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"as
   {preHandler:authenticate},
   async(request,reply)=>{
     const input=parseChatInput(request.body);
-    if(!input)return reply.code(400).send({error:{message:"Provide 1–100 valid messages, a user message, and a valid conversation ID (maximum 20,000 characters per message)."}});
+    if(!input)return reply.code(400).send({error:{message:"Provide 1–100 valid messages within the total prompt size limit, and a valid conversation ID."}});
+    if(!await enforceChatRateLimits(request,reply,request.authUser!.id))return;
     const {messages,conversationId}=input;
     const lastUser=[...messages].reverse().find(m=>m.role==="user")!;
     if(conversationId){
