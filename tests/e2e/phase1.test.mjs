@@ -347,5 +347,46 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   const refreshAfterLogout = await request("/api/v1/auth/refresh", eRefreshCookie, { method: "POST" });
   assert.equal(refreshAfterLogout.status, 401, "logout must revoke the refresh family even without a valid access token");
 
-  console.log("PASS: registration, duplicate rejection, authentication, origin protection, distributed login rate limit, mock chat, persistence, history, cross-account isolation, logout");
+  // Account export and self-service deletion require a re-authenticated password.
+  const fEmail = email("privacy-controls");
+  const f = await register(fEmail);
+  const fChat = await request("/api/v1/chat/completions", f.cookie, {
+    method: "POST",
+    body: JSON.stringify({ messages: [{ role: "user", content: "privacy-export-check" }] })
+  });
+  assert.equal(fChat.status, 200);
+  const fChatData = await fChat.json();
+  const exportResponse = await request("/api/v1/account/export", f.cookie);
+  assert.equal(exportResponse.status, 200);
+  assert.match(exportResponse.headers.get("cache-control") ?? "", /no-store/i);
+  assert.match(exportResponse.headers.get("content-disposition") ?? "", /attachment/i);
+  const exported = await exportResponse.json();
+  assert.equal(exported.user.email, fEmail);
+  assert.ok(exported.conversations.some(conversation =>
+    conversation.id === fChatData.conversationId &&
+    conversation.messages.some(message => message.content === "privacy-export-check")
+  ), "data export should include the user's persisted chat");
+
+  const refusedDeletion = await request("/api/v1/account", f.cookie, {
+    method: "DELETE",
+    body: JSON.stringify({ password: "Wrong-password-123!" })
+  });
+  assert.equal(refusedDeletion.status, 401, "account deletion must require the current password");
+  assert.equal((await request("/api/v1/auth/me", f.cookie)).status, 200, "failed confirmation must leave the account active");
+
+  const deletedAccount = await request("/api/v1/account", f.cookie, {
+    method: "DELETE",
+    body: JSON.stringify({ password: "QA-password-123!" })
+  });
+  assert.equal(deletedAccount.status, 200);
+  assert.match(deletedAccount.headers.get("set-cookie") ?? "", /adaai_access_token=.*Max-Age=0/i);
+  assert.match(deletedAccount.headers.get("set-cookie") ?? "", /adaai_refresh_token=.*Max-Age=0/i);
+  assert.equal((await request("/api/v1/auth/me", f.cookie)).status, 401, "deleting an account must revoke its active session");
+  const deletedLogin = await request("/api/v1/auth/login", undefined, {
+    method: "POST",
+    body: JSON.stringify({ email: fEmail, password: "QA-password-123!" })
+  });
+  assert.equal(deletedLogin.status, 401, "deleted account credentials must no longer authenticate");
+
+  console.log("PASS: registration, export/delete, duplicate rejection, authentication, origin protection, distributed login rate limit, mock chat, persistence, history, cross-account isolation, logout");
 });
