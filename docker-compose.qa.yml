@@ -4,6 +4,8 @@ services:
       # Keep browser QA scenarios isolated from the shared runner IP bucket.
       # Account-level throttling remains enabled at the production default.
       LOGIN_IP_RATE_LIMIT_MAX_HITS: 500
+      # Browser QA creates multiple isolated accounts from the same runner IP.
+      REGISTER_IP_RATE_LIMIT_MAX_HITS: 500
   model-gateway:
     environment:
       OPENAI_API_KEY: qa-mock-key
