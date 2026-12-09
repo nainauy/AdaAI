@@ -187,3 +187,12 @@ Read this file first. Verify branch head and CI status before changing code. Do 
 - CI has not yet reported a run for this commit. Do not mark this test or milestone complete until the full CI workflow passes API/PostgreSQL integration, typecheck, build, Phase 1 E2E, and Desktop/Mobile Playwright.
 - Next browser QA gap: exercise concurrent protected requests after access-token expiry and verify the Web client makes one refresh request (single-flight) and retries each protected request safely. Avoid adding tests that require exposing HttpOnly cookies to page JavaScript; use Playwright context cookie inspection or route instrumentation.
 - Continue on `feature/phase1-foundation`; no merge to `main`, no production deployment, and no database-volume reset.
+
+
+## Browser single-flight refresh QA — 2026-12-09
+
+- Added `tests/browser/refresh-single-flight.spec.ts` to exercise two concurrent protected browser actions after replacing the access cookie with an expired test value.
+- The test instruments the same-origin refresh endpoint and asserts that both actions complete while exactly one refresh request is sent; it also checks the session dialog and restored conversation messages.
+- Test commit: `f473f78a25c8d804955db61dec5cdaeaac37e5c7`.
+- QA is pending. Confirm the full CI workflow passes API/PostgreSQL integration, typecheck, build, Phase 1 E2E, and Desktop/Mobile Playwright before marking this coverage complete.
+- No merge to `main`, no production deployment, and no database-volume reset.
