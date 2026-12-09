@@ -279,3 +279,14 @@ Scope: reviewed the latest `feature/phase1-foundation` HEAD (`328fc47dd5c2734298
 - Privacy lifecycle finding in the static production review is partially addressed. The process does not purge data from provider-side backups; backup retention, deletion propagation, and account deletion support for federated providers remain open before production.
 - Source/test commit: `3cc61da2e085e366f29959e3b7ffa13dbd7a1f2a`. CI Run #209 PASSED: https://github.com/nainauy/AdaAI/actions/runs/48232084469. API/PostgreSQL integration, typecheck, build, Phase 1 E2E (including export/delete), and desktop/mobile Playwright all passed. The handoff-only update is being validated separately.
 - No merge to `main`, no production deployment, and no database-volume reset.
+
+
+## Backup/restore tooling and runbook — implementation added, production setup pending — 2026-12-09
+
+- Added `scripts/db/backup-postgres.sh`: manually streams a PostgreSQL custom-format dump through `age`, writes only encrypted output plus SHA-256 checksum, applies restrictive file permissions, and stores local outputs under Git-ignored `.backups/` by default.
+- Added `scripts/db/verify-backup.sh`: checksum-verifies and decrypts a trusted archive into a network-isolated throwaway PostgreSQL 17 container backed by tmpfs, restores it with `pg_restore`, checks the migration ledger and core tables, then removes the temporary container. This script has not been run.
+- Added `docs/operations/BACKUP_RESTORE.md` with key handling, local Compose examples, production managed PostgreSQL/PITR checklist, restore procedure, and deletion-vs-backup retention guidance. Suggested RPO/RTO and retention values are explicitly proposals awaiting owner approval.
+- No database dump was created, no production/QA database was accessed, and no database volume was mounted or reset.
+- Production backup scheduling, managed-provider selection, off-site retention, alerts, key custody, and a witnessed restore drill remain unconfigured. A manual `pg_dump` helper is not a production backup service.
+- This tooling/runbook is documentation and shell-script-only; CI does not execute either script. Review the scripts in a disposable test environment before relying on them operationally.
+- CI for the documentation commit is pending. No merge to `main` or production deployment.
