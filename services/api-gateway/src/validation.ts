@@ -34,8 +34,11 @@ export function parseChatInput(value: unknown): ChatInput | null {
   if (!isRecord(value) || !Array.isArray(value.messages) || value.messages.length < 1 || value.messages.length > 100) return null;
   if (value.conversationId !== undefined && (typeof value.conversationId !== "string" || !uuidPattern.test(value.conversationId))) return null;
   const messages: ChatInput["messages"] = [];
+  let totalCharacters = 0;
   for (const item of value.messages) {
     if (!isRecord(item) || !["system", "user", "assistant"].includes(String(item.role)) || typeof item.content !== "string" || item.content.length > 20000) return null;
+    totalCharacters += item.content.length;
+    if (totalCharacters > 50000) return null;
     messages.push({ role: item.role as ChatInput["messages"][number]["role"], content: item.content });
   }
   if (!messages.some(message => message.role === "user")) return null;
