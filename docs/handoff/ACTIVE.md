@@ -2,12 +2,12 @@
 
 > Single source of truth for the next developer/IDE/AI. Read this file before changing code.
 
-## Current verified state — 2026-12-10 10:52 ICT
+## Current verified state — 2026-12-10 10:57 ICT
 
 - Repository: https://github.com/nainauy/AdaAI
 - Active branch: `feature/phase1-foundation`
-- Verified branch HEAD before this work: `b9363e6ed168115538ed2f6594053b6f1e59e7c5` — `docs: record backup and restore tooling status`.
-- Latest CI before this work: Run #48248888538 PASSED against `b9363e6ed168115538ed2f6594053b6f1e59e7c5` (GitHub Actions URL: https://github.com/nainauy/AdaAI/actions/runs/48248888538).
+- Verified branch HEAD: `6e6261813187f909631f9f20210ba5fadb480462` — `feat(usage): record provider token usage`.
+- CI Run #48468436128 PASSED against that exact HEAD: migration integration, API tests, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright all passed (https://github.com/nainauy/AdaAI/actions/runs/48468436128).
 - Privacy export/deletion implementation was validated by CI #209; the handoff-only commit was validated by CI #210.
 - Chat abuse guardrails (per-IP/account request quotas, daily quota, prompt cap, server-side output-token cap) were validated by CI #200.
 - SSE streaming/cancellation was validated by CI #191.
@@ -16,7 +16,7 @@
 - Required email verification and password recovery were validated by CI #139.
 - No merge to `main`, no production deployment, and no database-volume reset.
 
-## Current work — Usage metering foundation (implementation and CI pending)
+## Completed — Usage metering foundation
 
 Implement auditable per-request usage records before subscription/billing work:
 1. Capture provider-reported model, prompt tokens, completion tokens, total tokens, request ID, latency, and outcome for non-streaming and streaming completions.
@@ -27,7 +27,14 @@ Implement auditable per-request usage records before subscription/billing work:
 6. Keep pricing/cost estimates separate from token facts; do not invent provider prices. Cost calculation requires versioned model pricing configuration and explicit currency.
 7. Run full CI and update this handoff before starting the next milestone.
 
-Implementation now adds `008_usage_records.sql`, strict provider usage parsing, atomic usage/message persistence, a cookie-authenticated usage summary endpoint, and deterministic usage/failure/stream E2E coverage. The working tree is based on the verified HEAD above; it has not yet been committed or pushed. Local typecheck and API unit tests pass. PostgreSQL integration and browser E2E require Docker, which is unavailable in the local environment. The Next.js web build compiles but standalone output fails while creating dependency symlinks on Windows. Push the implementation to the feature branch and require GitHub Actions to pass before marking the milestone complete.
+Completed in commit `6e6261813187f909631f9f20210ba5fadb480462` and validated by CI Run #48468436128. Migration `008_usage_records.sql` stores provider/model, token facts (nullable when absent or malformed), request ID, latency, and outcome. JSON and SSE completion paths persist completed usage in the same transaction as assistant messages; failed and aborted attempts are audited without completed token totals. Streaming requests terminal provider usage and preserves the provider's SSE usage frame. Authenticated `/v1/usage` supports user-scoped date filtering, bounded pagination, and aggregation through the Web BFF. Tests cover valid/missing/malformed usage, failed and canceled requests, streaming usage, date filters, pagination, and cross-account isolation.
+
+## Verification and next step
+
+- Local: `pnpm typecheck` passed; `pnpm --filter @adaai/api-gateway test` passed (46 passed, 6 PostgreSQL-dependent tests skipped because no local database was available); API and Model Gateway builds passed.
+- GitHub Actions Run #48468436128 passed the full CI workflow, including PostgreSQL 17 migration integration, full build, E2E and desktop/mobile Playwright.
+- Known limitations: provider token values remain unknown when the provider omits or malforms usage; no prices, costs, monthly budgets, provider-side spend alerts, or concurrency cap are introduced. Production backup scheduling/restore drill and observability work remain open. No main merge or production deployment was performed.
+- Exact next step: define the authoritative versioned model-pricing source and currency before implementing cost accounting; keep those estimates separate from the token facts recorded here. Continue on `feature/phase1-foundation` and verify its head and CI first.
 
 ## Latest QA update — 2026-12-08
 
