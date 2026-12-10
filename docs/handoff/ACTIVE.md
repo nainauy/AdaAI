@@ -2,15 +2,17 @@
 
 > Single source of truth for the next developer/IDE/AI. Read this file before changing code.
 
-## Latest continuation — model cost estimates in progress — 2026-12-10
+## Latest continuation — model cost estimates complete — 2026-12-10
 
-- Verified starting branch: `feature/phase1-foundation` at `34bc62aeea7d0782074f0001101919508cb5b145`; work is based on the actual GitHub head, with a clean checkout before edits.
-- Implemented locally, CI pending: migration `009_model_pricing.sql` adds append-only versioned model rates and internal usage cost estimates; API records cached prompt tokens so estimates can distinguish cached and standard input. Added the sourced USD catalog and estimate limits in `docs/operations/MODEL_PRICING.md`.
+- Verified starting branch: `feature/phase1-foundation` at `34bc62aeea7d0782074f0001101919508cb5b145`; it was fetched from GitHub before edits.
+- Implementation commit: `a05d77bde7d1b9a63157556b714264add112bb49` — `feat(usage): estimate versioned model costs`.
+- CI Run #48477269987 PASSED against that exact commit: Compose validation, API unit tests and PostgreSQL migration integration, typecheck, full build, Phase 1 E2E, and desktop/mobile browser tests. Evidence: https://github.com/nainauy/AdaAI/actions/runs/48477269987.
+- Migration `009_model_pricing.sql` adds append-only versioned model rates and internal usage cost estimates; API records cached prompt tokens so estimates can distinguish cached and standard input. Added the sourced USD catalog and estimate limits in `docs/operations/MODEL_PRICING.md`.
 - The initial catalog uses OpenAI standard rates for `gpt-4.1-mini` (input $0.40, cached input $0.10, output $1.60 per million tokens), version `openai-standard-2026-12-10-v1`, effective `2026-12-10 00:00 UTC`. Source: https://developers.openai.com/api/docs/models/gpt-4.1-mini (model is marked deprecated on the source page).
 - Estimates are internal only and remain separate from usage facts. Unknown provider/model, non-completed usage, or incomplete cached-token details yield no estimate. The values are not a customer invoice or billing schedule.
-- Local typecheck, API tests, API build, and Model Gateway build passed; PostgreSQL-dependent API tests were skipped because Docker/PostgreSQL is unavailable locally. Git whitespace check passed. Full migration/E2E/browser validation is pending GitHub Actions.
-- Commit SHA and CI evidence will be recorded here after pushing and verifying the run. No merge to `main` or production deployment.
-- Exact next step after CI: define subscription plan/entitlement rules and billing-provider policy before implementing subscription foundations; preserve the existing request ceilings and keep customer billing separate from internal cost estimates.
+- Local typecheck, API tests, API build, and Model Gateway build passed earlier in this work. A repeat local run was blocked because pnpm could not create its workspace symlink under Windows permissions; Git whitespace check passed. The complete Linux CI run above passed all checks including the database and browser suites.
+- Exact next step: define subscription plan/entitlement rules and billing-provider policy before implementing subscription foundations; preserve the existing request ceilings and keep customer billing separate from internal cost estimates.
+- No merge to `main` or production deployment.
 
 ## Current verified state — 2026-12-10 10:57 ICT
 
@@ -26,6 +28,8 @@
 - Email delivery retry reliability was validated by CI #144.
 - Required email verification and password recovery were validated by CI #139.
 - No merge to `main`, no production deployment, and no database-volume reset.
+
+> This header's original timestamp and usage-metering baseline are retained for history. The current branch head and latest verified work are recorded in “Latest continuation” above.
 
 ## Completed — Usage metering foundation
 
