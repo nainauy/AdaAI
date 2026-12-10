@@ -12,6 +12,7 @@ services:
       MODEL_GATEWAY_URL: http://model-gateway:4100
       DATABASE_URL: "postgres://adaai:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/adaai"
       JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in .env}"
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-openai}
       CHAT_IP_RATE_LIMIT_MAX_HITS: ${CHAT_IP_RATE_LIMIT_MAX_HITS:-60}
       CHAT_USER_RATE_LIMIT_MAX_HITS: ${CHAT_USER_RATE_LIMIT_MAX_HITS:-20}
       CHAT_USER_DAILY_RATE_LIMIT_MAX_HITS: ${CHAT_USER_DAILY_RATE_LIMIT_MAX_HITS:-100}
@@ -43,3 +44,4 @@ services:
 volumes:
   adaai-postgres:
   adaai-redis:
+

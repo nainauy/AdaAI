@@ -34,7 +34,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (res.destroyed || res.writableEnded) return;
     const finalChunk = JSON.stringify({ id: "chatcmpl-adaai-stream-qa", model: "adaai-qa-mock", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] });
-    const usageChunk = JSON.stringify({ id: "chatcmpl-adaai-stream-qa", model: "adaai-qa-mock", choices: [], usage: malformedUsage ? { prompt_tokens: -1, completion_tokens: "bad", total_tokens: 1 } : { prompt_tokens: 2, completion_tokens: 3, total_tokens: 5 } });
+    const usageChunk = JSON.stringify({ id: "chatcmpl-adaai-stream-qa", model: "adaai-qa-mock", choices: [], usage: malformedUsage ? { prompt_tokens: -1, completion_tokens: "bad", total_tokens: 1 } : { prompt_tokens: 2, prompt_tokens_details: { cached_tokens: 0 }, completion_tokens: 3, total_tokens: 5 } });
     res.end(`data: ${finalChunk}\n\n${omitUsage ? "" : `data: ${usageChunk}\n\n`}data: [DONE]\n\n`);
     return;
   }
@@ -45,8 +45,9 @@ const server = http.createServer(async (req, res) => {
     created: Math.floor(Date.now() / 1000),
     model: "adaai-qa-mock",
     choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
-    ...(!omitUsage ? { usage: malformedUsage ? { prompt_tokens: -1, completion_tokens: "bad", total_tokens: 1 } : { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } } : {})
+    ...(!omitUsage ? { usage: malformedUsage ? { prompt_tokens: -1, completion_tokens: "bad", total_tokens: 1 } : { prompt_tokens: 1, prompt_tokens_details: { cached_tokens: 0 }, completion_tokens: 1, total_tokens: 2 } } : {})
   }));
 });
 server.listen(4200, "0.0.0.0", () => console.log("QA mock provider listening on 4200"));
+
 

@@ -191,10 +191,11 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   assert.equal(Number(usageA.summary.total_tokens), 2);
   assert.equal(usageA.records.length, 4);
   const reportedUsage = usageA.records.find(record => record.assistant_message_id && Number(record.total_tokens) === 2);
-  assert.equal(reportedUsage?.provider, "openai-compatible");
+  assert.equal(reportedUsage?.provider, "qa-mock");
   assert.equal(reportedUsage?.model, "adaai-qa-mock");
   assert.equal(reportedUsage?.request_id, "chatcmpl-adaai-qa");
   assert.equal(reportedUsage?.outcome, "completed");
+  assert.equal("estimated_cost" in (reportedUsage ?? {}), false, "internal cost estimates are not exposed through the user usage API");
   assert.ok(reportedUsage?.latency_ms >= 0);
   assert.equal(usageA.records.filter(record => record.outcome === "completed" && record.total_tokens === null).length, 2, "missing or malformed provider usage is retained as unknown, never fabricated");
   assert.ok(usageA.records.some(record => record.outcome === "failed"), "failed provider responses are audited without counting tokens");
@@ -433,4 +434,5 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
 
   console.log("PASS: registration, export/delete, duplicate rejection, authentication, origin protection, distributed login rate limit, mock chat, persistence, history, cross-account isolation, logout");
 });
+
 

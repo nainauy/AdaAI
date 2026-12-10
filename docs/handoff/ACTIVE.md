@@ -2,6 +2,16 @@
 
 > Single source of truth for the next developer/IDE/AI. Read this file before changing code.
 
+## Latest continuation — model cost estimates in progress — 2026-12-10
+
+- Verified starting branch: `feature/phase1-foundation` at `34bc62aeea7d0782074f0001101919508cb5b145`; work is based on the actual GitHub head, with a clean checkout before edits.
+- Implemented locally, CI pending: migration `009_model_pricing.sql` adds append-only versioned model rates and internal usage cost estimates; API records cached prompt tokens so estimates can distinguish cached and standard input. Added the sourced USD catalog and estimate limits in `docs/operations/MODEL_PRICING.md`.
+- The initial catalog uses OpenAI standard rates for `gpt-4.1-mini` (input $0.40, cached input $0.10, output $1.60 per million tokens), version `openai-standard-2026-12-10-v1`, effective `2026-12-10 00:00 UTC`. Source: https://developers.openai.com/api/docs/models/gpt-4.1-mini (model is marked deprecated on the source page).
+- Estimates are internal only and remain separate from usage facts. Unknown provider/model, non-completed usage, or incomplete cached-token details yield no estimate. The values are not a customer invoice or billing schedule.
+- Local typecheck, API tests, API build, and Model Gateway build passed; PostgreSQL-dependent API tests were skipped because Docker/PostgreSQL is unavailable locally. Git whitespace check passed. Full migration/E2E/browser validation is pending GitHub Actions.
+- Commit SHA and CI evidence will be recorded here after pushing and verifying the run. No merge to `main` or production deployment.
+- Exact next step after CI: define subscription plan/entitlement rules and billing-provider policy before implementing subscription foundations; preserve the existing request ceilings and keep customer billing separate from internal cost estimates.
+
 ## Current verified state — 2026-12-10 10:57 ICT
 
 - Repository: https://github.com/nainauy/AdaAI
@@ -299,4 +309,5 @@ Scope: reviewed the latest `feature/phase1-foundation` HEAD (`328fc47dd5c2734298
 - Production backup scheduling, managed-provider selection, off-site retention, alerts, key custody, and a witnessed restore drill remain unconfigured. A manual `pg_dump` helper is not a production backup service.
 - This tooling/runbook is documentation and shell-script-only; CI does not execute either script. Review the scripts in a disposable test environment before relying on them operationally.
 - CI for the documentation commit is pending. No merge to `main` or production deployment.
+
 

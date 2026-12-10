@@ -1,6 +1,7 @@
 services:
   api-gateway:
     environment:
+      MODEL_PROVIDER: qa-mock
       # Keep browser QA scenarios isolated from the shared runner IP bucket.
       # Account-level throttling remains enabled at the production default.
       LOGIN_IP_RATE_LIMIT_MAX_HITS: 500
@@ -25,3 +26,4 @@ services:
       interval: 2s
       timeout: 2s
       retries: 20
+
