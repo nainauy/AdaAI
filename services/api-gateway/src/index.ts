@@ -328,7 +328,49 @@ app.post("/v1/auth/sessions/revoke-all",{preHandler:authenticate},async request=
   return {ok:true,revokedCount:result.rowCount ?? result.rows.length};
 });
 app.post<{Body:{title?:string}}>("/v1/conversations",{preHandler:authenticate},async(request,reply)=>{const title=parseConversationTitle(request.body);if(!title)return reply.code(400).send({error:{message:"Title must be a string of 200 characters or fewer."}});const r=await pool.query("INSERT INTO conversations(user_id,title) VALUES($1,$2) RETURNING id,title,created_at,updated_at",[request.authUser!.id,title]);return reply.code(201).send({conversation:r.rows[0]});});
-app.get("/v1/conversations",{preHandler:authenticate},async request=>{const r=await pool.query("SELECT id,title,created_at,updated_at FROM conversations WHERE user_id=$1 AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 100",[request.authUser!.id]);return {conversations:r.rows};});
+app.get<{Querystring:{q?:string;scope?:string;limit?:string;offset?:string}}>("/v1/conversations",{preHandler:authenticate},async(request,reply)=>{
+  const query=request.query.q?.trim()??"";
+  const scope=request.query.scope??"active";
+  const limit=Number(request.query.limit??100),offset=Number(request.query.offset??0);
+  if(query.length>200||!(["active","archived","all"] as const).includes(scope as "active"|"archived"|"all")||!Number.isInteger(limit)||limit<1||limit>100||!Number.isInteger(offset)||offset<0||offset>100000)
+    return reply.code(400).send({error:{message:"Provide a search of at most 200 characters, a valid scope, a limit from 1 to 100, and a non-negative offset."}});
+  const escapedQuery=query.replace(/[!%_]/g,"!$&");
+  const pattern=query?`%${escapedQuery}%`:null;
+  const result=await pool.query(
+    `SELECT c.id,c.title,c.created_at,c.updated_at,c.is_pinned,c.archived_at
+     FROM conversations c
+     WHERE c.user_id=$1
+       AND ($2='all' OR ($2='active' AND c.archived_at IS NULL) OR ($2='archived' AND c.archived_at IS NOT NULL))
+       AND ($3::text IS NULL OR c.title ILIKE $3 ESCAPE '!' OR EXISTS (
+         SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND m.role IN ('user','assistant') AND m.content ILIKE $3 ESCAPE '!'
+       ))
+     ORDER BY c.is_pinned DESC,c.updated_at DESC,c.id DESC LIMIT $4 OFFSET $5`,
+    [request.authUser!.id,scope,pattern,limit+1,offset]
+  );
+  return {conversations:result.rows.slice(0,limit),hasMore:result.rows.length>limit,limit,offset,scope};
+});
+app.patch<{Params:{id:string};Body:{title?:unknown;isPinned?:unknown;archived?:unknown}}>("/v1/conversations/:id",{preHandler:authenticate},async(request,reply)=>{
+  if(!parseSessionId(request.params.id))return reply.code(400).send({error:{message:"Conversation ID must be a UUID."}});
+  const body=request.body;
+  if(!body||typeof body!=="object"||Array.isArray(body))return reply.code(400).send({error:{message:"Provide a conversation title, pin state, or archive state."}});
+  const fields=Object.keys(body);
+  if(fields.length===0||fields.some(field=>!["title","isPinned","archived"].includes(field)))return reply.code(400).send({error:{message:"Only title, isPinned, and archived can be changed."}});
+  let title:string|null=null;
+  if(Object.prototype.hasOwnProperty.call(body,"title")){
+    title=parseConversationTitle({title:body.title});
+    if(title===null)return reply.code(400).send({error:{message:"Title must be a string of 200 characters or fewer."}});
+  }
+  if(body.isPinned!==undefined&&typeof body.isPinned!=="boolean")return reply.code(400).send({error:{message:"isPinned must be a boolean."}});
+  if(body.archived!==undefined&&typeof body.archived!=="boolean")return reply.code(400).send({error:{message:"archived must be a boolean."}});
+  const result=await pool.query(
+    `UPDATE conversations SET title=COALESCE($3,title),is_pinned=COALESCE($4,is_pinned),
+       archived_at=CASE WHEN $5::boolean IS NULL THEN archived_at WHEN $5 THEN COALESCE(archived_at,now()) ELSE NULL END,updated_at=now()
+     WHERE id=$1 AND user_id=$2 RETURNING id,title,created_at,updated_at,is_pinned,archived_at`,
+    [request.params.id,request.authUser!.id,title,body.isPinned??null,body.archived??null]
+  );
+  if(!result.rowCount)return reply.code(404).send({error:{message:"Conversation not found."}});
+  return {conversation:result.rows[0]};
+});
 app.get<{Querystring:{from?:string;to?:string;limit?:string;offset?:string}}>("/v1/usage",{preHandler:authenticate},async(request,reply)=>{
   const {from,to}=request.query;
   const limit=Number(request.query.limit??50), offset=Number(request.query.offset??0);
@@ -505,6 +547,7 @@ let stopRetentionCleanup: (() => void) | undefined;
 app.addHook("onClose",async()=>{stopRetentionCleanup?.();await pool.end();});
 async function start(){await initializeDatabase();stopRetentionCleanup=startRetentionCleanup(pool);await app.listen({port,host:"0.0.0.0"});}
 start().catch(error=>{app.log.error(error);process.exit(1);});
+
 
 
 

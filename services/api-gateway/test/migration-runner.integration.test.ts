@@ -35,7 +35,7 @@ test("fresh PostgreSQL database applies every migration and records the ledger",
     const ledger = await client.query<{ version: string; checksum: string }>(
       "SELECT version, checksum FROM schema_migrations ORDER BY version"
     );
-    assert.equal(ledger.rowCount, 10);
+    assert.equal(ledger.rowCount, 11);
     assert.deepEqual(ledger.rows.map(row => row.version), [
       "001_initial.sql",
       "002_password_hash.sql",
@@ -46,7 +46,8 @@ test("fresh PostgreSQL database applies every migration and records the ledger",
       "007_auth_refresh_tokens.sql",
       "008_usage_records.sql",
       "009_model_pricing.sql",
-      "010_subscription_foundation.sql"
+      "010_subscription_foundation.sql",
+      "011_conversation_organization.sql"
     ]);
     assert.ok(ledger.rows.every(row => /^[a-f0-9]{64}$/.test(row.checksum)));
     const tables = await client.query<{ table_name: string }>(
@@ -76,6 +77,10 @@ test("fresh PostgreSQL database applies every migration and records the ledger",
     );
     const columns = new Set(sessionColumns.rows.map(row => row.column_name));
     for (const required of ["device_label", "device_type", "browser", "ip_hash"]) assert.ok(columns.has(required));
+    const conversationColumns = await client.query<{ column_name: string }>(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'conversations'"
+    );
+    assert.ok(conversationColumns.rows.some(row => row.column_name === "is_pinned"));
     const userColumns = await client.query<{ column_name: string }>(
       "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users'"
     );
@@ -119,7 +124,8 @@ test("upgrade of a legacy baseline preserves existing user data and applies only
       "007_auth_refresh_tokens.sql",
       "008_usage_records.sql",
       "009_model_pricing.sql",
-      "010_subscription_foundation.sql"
+      "010_subscription_foundation.sql",
+      "011_conversation_organization.sql"
     ]);
     const columns = await client.query<{ column_name: string }>(
       "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'auth_sessions'"
@@ -155,6 +161,7 @@ test("versioned OpenAI USD pricing calculates only fully reported supported usag
     await assert.rejects(client.query("UPDATE model_pricing SET input_cost_per_million=0 WHERE provider='openai' AND model='gpt-4.1-mini'"),/append-only/);
   });
 });
+
 
 
 

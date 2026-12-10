@@ -209,6 +209,37 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   assert.equal(historyA.status, 200);
   const conversationsA = (await historyA.json()).conversations;
   assert.ok(conversationsA.some(c => c.id === chatAData.conversationId));
+  const titleSearch = await request("/api/v1/conversations?q=hello%20from%20account%20A", secondCookie);
+  assert.ok((await titleSearch.json()).conversations.some(c => c.id === chatAData.conversationId), "conversation search matches titles");
+  const messageSearch = await request("/api/v1/conversations?q=QA%20mock%20response%3A%20hello%20from%20account%20A", secondCookie);
+  assert.ok((await messageSearch.json()).conversations.some(c => c.id === chatAData.conversationId), "conversation search matches message content");
+  const literalWildcardSearch = await request("/api/v1/conversations?q=%25", secondCookie);
+  assert.equal((await literalWildcardSearch.json()).conversations.length, 0, "search treats wildcard characters literally");
+  const invalidConversationSearch = await request(`/api/v1/conversations?q=${"x".repeat(201)}`, secondCookie);
+  assert.equal(invalidConversationSearch.status, 400, "conversation search input is bounded");
+  const malformedConversationId = await request("/api/v1/conversations/not-a-uuid", secondCookie, {
+    method: "PATCH", body: JSON.stringify({ isPinned: true })
+  });
+  assert.equal(malformedConversationId.status, 400, "conversation IDs are validated before querying PostgreSQL");
+
+  const pinAndRename = await request(`/api/v1/conversations/${chatAData.conversationId}`, secondCookie, {
+    method: "PATCH", body: JSON.stringify({ isPinned: true, title: "Pinned account A chat" })
+  });
+  assert.equal(pinAndRename.status, 200);
+  assert.equal((await pinAndRename.json()).conversation.is_pinned, true);
+  const pinnedList = (await (await request("/api/v1/conversations", secondCookie)).json()).conversations;
+  assert.equal(pinnedList[0]?.id, chatAData.conversationId, "pinned conversations sort before recent conversations");
+  const archive = await request(`/api/v1/conversations/${chatAData.conversationId}`, secondCookie, {
+    method: "PATCH", body: JSON.stringify({ archived: true })
+  });
+  assert.equal(archive.status, 200);
+  assert.ok(!(await (await request("/api/v1/conversations", secondCookie)).json()).conversations.some(c => c.id === chatAData.conversationId));
+  const archivedSearch = await request("/api/v1/conversations?scope=archived&q=Pinned%20account%20A%20chat", secondCookie);
+  assert.ok((await archivedSearch.json()).conversations.some(c => c.id === chatAData.conversationId));
+  const restore = await request(`/api/v1/conversations/${chatAData.conversationId}`, secondCookie, {
+    method: "PATCH", body: JSON.stringify({ archived: false })
+  });
+  assert.equal(restore.status, 200);
 
   const messagesA = await request(`/api/v1/conversations/${chatAData.conversationId}/messages`, secondCookie);
   assert.equal(messagesA.status, 200);
@@ -272,6 +303,10 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
 
   const bCannotReadA = await request(`/api/v1/conversations/${chatAData.conversationId}/messages`, b.cookie);
   assert.equal(bCannotReadA.status, 404, "cross-account conversation access must be hidden");
+  const bCannotUpdateA = await request(`/api/v1/conversations/${chatAData.conversationId}`, b.cookie, {
+    method: "PATCH", body: JSON.stringify({ title: "Cross-account overwrite" })
+  });
+  assert.equal(bCannotUpdateA.status, 404, "cross-account conversation updates must be hidden");
   const usageBResponse = await request("/api/v1/usage", b.cookie);
   assert.equal(usageBResponse.status, 200);
   const usageB = await usageBResponse.json();
@@ -434,5 +469,6 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
 
   console.log("PASS: registration, export/delete, duplicate rejection, authentication, origin protection, distributed login rate limit, mock chat, persistence, history, cross-account isolation, logout");
 });
+
 
 
