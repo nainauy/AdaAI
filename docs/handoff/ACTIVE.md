@@ -2,12 +2,16 @@
 
 > Single source of truth for the next developer/IDE/AI. Read this file before changing code.
 
-## Latest continuation — subscription foundation in progress — 2026-12-10
+## Latest continuation — subscription foundation complete — 2026-12-10
 
 - Starting branch was verified at `55dcf214337a09227990d463e27efe89302809f7`; CI Run #48477953419 passed all validation stages.
-- Product vision leaves paid tiers, prices, launch markets, and payment provider undecided. The current work defines a provider-neutral, free-only entitlement base and does not activate billing or customer charges.
-- Policy: `docs/product/SUBSCRIPTIONS.md`. Implementation and full CI are pending; update this section with the source commit and run before marking the roadmap item complete.
-- Expected next business decisions before paid checkout: target markets, included paid benefits/limits, display currency/tax treatment, cancellation/grace/refund policy, and payment provider.
+- Implementation commit: `483e7bf0c8871b699afd4799e5413c5df2a62ae4` — `feat(subscriptions): add free-plan entitlements`.
+- CI Run #48484143095 PASSED against that exact commit: Compose validation, API tests and PostgreSQL migration integration, typecheck, full build, Phase 1 E2E, and desktop/mobile browser tests. Evidence: https://github.com/nainauy/AdaAI/actions/runs/48484143095.
+- Migration `010_subscription_foundation.sql` seeds append-only `free` plan version 1, backfills existing accounts, and assigns it to new accounts. Server-side entitlement evaluation fails closed; both JSON and streaming chat require `chat.access`.
+- Policy and open decisions: `docs/product/SUBSCRIPTIONS.md`. No paid plan, trial, checkout, invoice, payment provider, or customer charge is enabled. Existing request/prompt/output limits remain service-wide safeguards rather than paid-plan allowances.
+- Local API typecheck passed; API tests passed (48 passed, 7 PostgreSQL-dependent tests skipped locally). GitHub CI passed the database and full browser validations. Local whitespace check passed.
+- Next roadmap item: implement conversation search and organization. Before paid checkout, decide target markets, paid benefits/limits, currency/tax treatment, cancellation/grace/refund policy, and payment provider.
+- No merge to `main` or production deployment.
 
 ## Latest continuation — model cost estimates complete — 2026-12-10
 

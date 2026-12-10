@@ -25,7 +25,7 @@
 - [ ] Conversation search and organization
 - [ ] Multi-model selection and provider routing
 - [x] Privacy workflows: account export/deletion, password reauthentication, cookie clearing, and email-token retention cleanup (CI #209/#210 green)
-- [x] Request quotas and prompt/output ceilings; [x] provider token-usage metering (CI #484684); [x] internal versioned model cost estimates (CI #484772); [ ] subscription foundations
+- [x] Request quotas and prompt/output ceilings; [x] provider token-usage metering (CI #484684); [x] internal versioned model cost estimates (CI #484772); [x] subscription foundations: provider-neutral free-plan entitlements (CI #484841); [ ] paid billing
 
 ## Phase 3 — Growth and platform
 - [ ] OAuth/OIDC providers
@@ -33,5 +33,6 @@
 - [ ] Moderation, abuse prevention, audit and observability
 - [ ] Mobile experience and localization
 - [ ] Developer API and enterprise tenant controls
+
 
 
