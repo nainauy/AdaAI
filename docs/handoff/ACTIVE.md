@@ -32,6 +32,7 @@ Completed in commit `6e6261813187f909631f9f20210ba5fadb480462` and validated by 
 ## Verification and next step
 
 - Local: `pnpm typecheck` passed; `pnpm --filter @adaai/api-gateway test` passed (46 passed, 6 PostgreSQL-dependent tests skipped because no local database was available); API and Model Gateway builds passed.
+- Local full `pnpm build`: Next.js compiled but failed while copying standalone output because Windows blocked dependency symlink creation. GitHub Actions' Linux build passed on the same source commit.
 - GitHub Actions Run #48468436128 passed the full CI workflow, including PostgreSQL 17 migration integration, full build, E2E and desktop/mobile Playwright.
 - Known limitations: provider token values remain unknown when the provider omits or malforms usage; no prices, costs, monthly budgets, provider-side spend alerts, or concurrency cap are introduced. Production backup scheduling/restore drill and observability work remain open. No main merge or production deployment was performed.
 - Exact next step: define the authoritative versioned model-pricing source and currency before implementing cost accounting; keep those estimates separate from the token facts recorded here. Continue on `feature/phase1-foundation` and verify its head and CI first.
