@@ -17,6 +17,12 @@ const server = http.createServer(async (req, res) => {
   }
   const lastUser = [...(body.messages ?? [])].reverse().find(m => m.role === "user");
   const content = lastUser ? `QA mock response: ${lastUser.content}` : "QA mock response";
+  if (lastUser?.content === "usage-provider-error") {
+    res.writeHead(503, { "content-type": "application/json" });
+    return res.end(JSON.stringify({ error: { message: "QA provider unavailable" } }));
+  }
+  const omitUsage = lastUser?.content.includes("usage-missing") ?? false;
+  const malformedUsage = lastUser?.content.includes("usage-malformed") ?? false;
   if (body.stream === true) {
     const streamContent = lastUser?.content === "cancel-stream" ? "partial response ".repeat(80) : content;
     res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" });
@@ -27,8 +33,9 @@ const server = http.createServer(async (req, res) => {
       await new Promise(resolve => setTimeout(resolve, 15));
     }
     if (res.destroyed || res.writableEnded) return;
-    const finalChunk = JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] });
-    res.end(`data: ${finalChunk}\n\ndata: [DONE]\n\n`);
+    const finalChunk = JSON.stringify({ id: "chatcmpl-adaai-stream-qa", model: "adaai-qa-mock", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] });
+    const usageChunk = JSON.stringify({ id: "chatcmpl-adaai-stream-qa", model: "adaai-qa-mock", choices: [], usage: malformedUsage ? { prompt_tokens: -1, completion_tokens: "bad", total_tokens: 1 } : { prompt_tokens: 2, completion_tokens: 3, total_tokens: 5 } });
+    res.end(`data: ${finalChunk}\n\n${omitUsage ? "" : `data: ${usageChunk}\n\n`}data: [DONE]\n\n`);
     return;
   }
   res.writeHead(200, { "content-type": "application/json" });
@@ -38,7 +45,8 @@ const server = http.createServer(async (req, res) => {
     created: Math.floor(Date.now() / 1000),
     model: "adaai-qa-mock",
     choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
-    usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
+    ...(!omitUsage ? { usage: malformedUsage ? { prompt_tokens: -1, completion_tokens: "bad", total_tokens: 1 } : { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } } : {})
   }));
 });
 server.listen(4200, "0.0.0.0", () => console.log("QA mock provider listening on 4200"));
+

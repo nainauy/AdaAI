@@ -9,6 +9,7 @@ import { issueEmailActionToken, consumeEmailActionToken } from "./email-tokens.j
 import { createEmailSenderFromEnvironment } from "./email-delivery.js";
 import { startRetentionCleanup } from "./retention-cleanup.js";
 import { parseRegisterInput, parseLoginInput, parseConversationTitle, parseChatInput, parseSessionId } from "./validation.js";
+import { parseTokenUsage, providerModel, providerRequestId } from "./usage.js";
 
 const trustedProxyCidrs = (process.env.TRUSTED_PROXY_CIDRS ?? "").split(",").map(value => value.trim()).filter(Boolean);
 const app = Fastify({
@@ -45,6 +46,15 @@ async function enforceRateLimit(
 function configuredLimit(name: string, fallback: number, ceiling: number): number {
   const value = Number(process.env[name]);
   return Number.isInteger(value) && value > 0 ? Math.min(value, ceiling) : fallback;
+}
+
+async function recordIncompleteUsage(userId: string, outcome: "failed"|"aborted", latencyMs: number, metadata: {model?:unknown;id?:unknown} = {}): Promise<void> {
+  try {
+    await pool.query(
+      "INSERT INTO usage_records(user_id,provider,model,request_id,latency_ms,outcome) VALUES($1,$2,$3,$4,$5,$6)",
+      [userId,process.env.MODEL_PROVIDER??"openai-compatible",providerModel(metadata.model),providerRequestId(metadata.id),latencyMs,outcome]
+    );
+  } catch (error) { app.log.warn({err:error},"Could not record incomplete model usage attempt"); }
 }
 
 async function enforceChatRateLimits(request: FastifyRequest, reply: FastifyReply, userId: string): Promise<boolean> {
@@ -312,13 +322,33 @@ app.post("/v1/auth/sessions/revoke-all",{preHandler:authenticate},async request=
 });
 app.post<{Body:{title?:string}}>("/v1/conversations",{preHandler:authenticate},async(request,reply)=>{const title=parseConversationTitle(request.body);if(!title)return reply.code(400).send({error:{message:"Title must be a string of 200 characters or fewer."}});const r=await pool.query("INSERT INTO conversations(user_id,title) VALUES($1,$2) RETURNING id,title,created_at,updated_at",[request.authUser!.id,title]);return reply.code(201).send({conversation:r.rows[0]});});
 app.get("/v1/conversations",{preHandler:authenticate},async request=>{const r=await pool.query("SELECT id,title,created_at,updated_at FROM conversations WHERE user_id=$1 AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 100",[request.authUser!.id]);return {conversations:r.rows};});
+app.get<{Querystring:{from?:string;to?:string;limit?:string;offset?:string}}>("/v1/usage",{preHandler:authenticate},async(request,reply)=>{
+  const {from,to}=request.query;
+  const limit=Number(request.query.limit??50), offset=Number(request.query.offset??0);
+  if((from!==undefined&&!Number.isFinite(Date.parse(from)))||(to!==undefined&&!Number.isFinite(Date.parse(to)))||!Number.isInteger(limit)||limit<1||limit>100||!Number.isInteger(offset)||offset<0||offset>100000)
+    return reply.code(400).send({error:{message:"Provide valid ISO date filters, a limit from 1 to 100, and a non-negative offset."}});
+  const result=await pool.query(
+    `SELECT id,conversation_id,assistant_message_id,provider,model,prompt_tokens,completion_tokens,total_tokens,request_id,latency_ms,outcome,created_at
+     FROM usage_records WHERE user_id=$1 AND ($2::timestamptz IS NULL OR created_at >= $2) AND ($3::timestamptz IS NULL OR created_at < $3)
+     ORDER BY created_at DESC,id DESC LIMIT $4 OFFSET $5`,
+    [request.authUser!.id,from??null,to??null,limit,offset]
+  );
+  const summary=await pool.query(
+    `SELECT count(*)::int AS request_count,coalesce(sum(prompt_tokens),0)::bigint AS prompt_tokens,
+       coalesce(sum(completion_tokens),0)::bigint AS completion_tokens,coalesce(sum(total_tokens),0)::bigint AS total_tokens
+     FROM usage_records WHERE user_id=$1 AND ($2::timestamptz IS NULL OR created_at >= $2) AND ($3::timestamptz IS NULL OR created_at < $3)`,
+    [request.authUser!.id,from??null,to??null]
+  );
+  return {summary:summary.rows[0],records:result.rows,limit,offset};
+});
 app.get<{Params:{id:string}}>("/v1/conversations/:id/messages",{preHandler:authenticate},async(request,reply)=>{const own=await pool.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 AND archived_at IS NULL",[request.params.id,request.authUser!.id]);if(!own.rowCount)return reply.code(404).send({error:{message:"Conversation not found."}});const r=await pool.query("SELECT id,role,content,created_at FROM messages WHERE conversation_id=$1 AND role IN ('user','assistant') ORDER BY created_at ASC LIMIT 500",[request.params.id]);return {messages:r.rows};});
 app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"assistant";content:string}>}}>("/v1/chat/completions",{preHandler:authenticate},async(request,reply)=>{
  const input=parseChatInput(request.body);if(!input)return reply.code(400).send({error:{message:"Provide 1–100 valid messages within the total prompt size limit, and a valid conversation ID."}});if(!await enforceChatRateLimits(request,reply,request.authUser!.id))return;const {messages,conversationId}=input;const lastUser=[...messages].reverse().find(m=>m.role==="user")!;
  if(conversationId){const own=await pool.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 AND archived_at IS NULL",[conversationId,request.authUser!.id]);if(!own.rowCount)return reply.code(404).send({error:{message:"Conversation not found."}});}
- try{const upstream=await fetch(`${modelGateway}/internal/chat/completions`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({messages}),signal:AbortSignal.timeout(60000)});const payload=await upstream.json().catch(()=>({error:{message:"Invalid response from model gateway."}}));if(!upstream.ok)return reply.code(upstream.status).send(payload);const answer=(payload as {choices?:Array<{message?:{content?:unknown}}>}).choices?.[0]?.message?.content;if(typeof answer!=="string")return reply.code(502).send({error:{message:"The model provider returned an unexpected response."}});
-  const client=await pool.connect();let savedConversationId=conversationId;try{await client.query("BEGIN");if(!savedConversationId){const created=await client.query("INSERT INTO conversations(user_id,title) VALUES($1,$2) RETURNING id",[request.authUser!.id,lastUser.content.trim().slice(0,80)||"New conversation"]);savedConversationId=created.rows[0].id;}else{await client.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 FOR UPDATE",[savedConversationId,request.authUser!.id]);}await client.query("INSERT INTO messages(conversation_id,role,content) VALUES($1,'user',$2),($1,'assistant',$3)",[savedConversationId,lastUser.content,answer]);await client.query("UPDATE conversations SET updated_at=now() WHERE id=$1",[savedConversationId]);await client.query("COMMIT");}catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}return {...payload,conversationId:savedConversationId};
- }catch(error){request.log.error(error);return reply.code(502).send({error:{message:"AdaAI could not complete or save this response. Please try again."}});}
+ const startedAt=Date.now();
+ try{const upstream=await fetch(`${modelGateway}/internal/chat/completions`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({messages}),signal:AbortSignal.timeout(60000)});const payload=await upstream.json().catch(()=>({error:{message:"Invalid response from model gateway."}}));const completion=payload as {id?:unknown;model?:unknown;usage?:unknown;choices?:Array<{message?:{content?:unknown}}>};if(!upstream.ok){await recordIncompleteUsage(request.authUser!.id,"failed",Date.now()-startedAt,completion);return reply.code(upstream.status).send(payload);}const answer=completion.choices?.[0]?.message?.content;if(typeof answer!=="string"){await recordIncompleteUsage(request.authUser!.id,"failed",Date.now()-startedAt,completion);return reply.code(502).send({error:{message:"The model provider returned an unexpected response."}});}const usage=parseTokenUsage(completion.usage);const latencyMs=Date.now()-startedAt;
+  const client=await pool.connect();let savedConversationId=conversationId;try{await client.query("BEGIN");if(!savedConversationId){const created=await client.query("INSERT INTO conversations(user_id,title) VALUES($1,$2) RETURNING id",[request.authUser!.id,lastUser.content.trim().slice(0,80)||"New conversation"]);savedConversationId=created.rows[0].id;}else{await client.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 FOR UPDATE",[savedConversationId,request.authUser!.id]);}await client.query("INSERT INTO messages(conversation_id,role,content) VALUES($1,'user',$2)",[savedConversationId,lastUser.content]);const assistant=await client.query("INSERT INTO messages(conversation_id,role,content) VALUES($1,'assistant',$2) RETURNING id",[savedConversationId,answer]);await client.query("INSERT INTO usage_records(user_id,conversation_id,assistant_message_id,provider,model,prompt_tokens,completion_tokens,total_tokens,request_id,latency_ms,outcome) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'completed')",[request.authUser!.id,savedConversationId,assistant.rows[0].id,process.env.MODEL_PROVIDER??"openai-compatible",providerModel(completion.model),usage.promptTokens,usage.completionTokens,usage.totalTokens,providerRequestId(completion.id),latencyMs]);await client.query("UPDATE conversations SET updated_at=now() WHERE id=$1",[savedConversationId]);await client.query("COMMIT");}catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}return {...payload,conversationId:savedConversationId};
+ }catch(error){await recordIncompleteUsage(request.authUser!.id,"failed",Date.now()-startedAt);request.log.error(error);return reply.code(502).send({error:{message:"AdaAI could not complete or save this response. Please try again."}});}
 });
 
 app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"assistant";content:string}>}}>(
@@ -330,6 +360,7 @@ app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"as
     if(!await enforceChatRateLimits(request,reply,request.authUser!.id))return;
     const {messages,conversationId}=input;
     const lastUser=[...messages].reverse().find(m=>m.role==="user")!;
+    const startedAt=Date.now();
     if(conversationId){
       const own=await pool.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 AND archived_at IS NULL",[conversationId,request.authUser!.id]);
       if(!own.rowCount)return reply.code(404).send({error:{message:"Conversation not found."}});
@@ -355,6 +386,7 @@ app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"as
       return !abort.signal.aborted&&!reply.raw.destroyed;
     };
     let hijacked=false;
+    let committed=false;
     try{
       const upstream=await fetch(`${modelGateway}/internal/chat/completions/stream`,{
         method:"POST",
@@ -377,14 +409,20 @@ app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"as
       let answer="";
       let providerDone=false;
       let streamFailed=false;
+      let streamUsage:ReturnType<typeof parseTokenUsage>={promptTokens:null,completionTokens:null,totalTokens:null};
+      let streamModel:string|null=null;
+      let streamRequestId:string|null=null;
       const processFrame=async(frame:string)=>{
         const lines=frame.split(/\r?\n/);
         const data=lines.filter(line=>line.startsWith("data:")).map(line=>line.slice(5).trimStart()).join("\n");
         if(data==="[DONE]"){providerDone=true;return true;}
         if(data){
           try{
-            const payload=JSON.parse(data) as {error?:{message?:string};choices?:Array<{delta?:{content?:unknown}}>};
+            const payload=JSON.parse(data) as {error?:{message?:string};id?:unknown;model?:unknown;usage?:unknown;choices?:Array<{delta?:{content?:unknown}}>};
             if(payload.error)throw new Error(payload.error.message??"Model stream failed.");
+            if(payload.usage!==undefined)streamUsage=parseTokenUsage(payload.usage);
+            if(payload.model!==undefined)streamModel=providerModel(payload.model);
+            if(payload.id!==undefined)streamRequestId=providerRequestId(payload.id);
             const delta=payload.choices?.[0]?.delta?.content;
             if(typeof delta==="string"){
               answer+=delta;
@@ -428,9 +466,12 @@ app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"as
         }else{
           await client.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 FOR UPDATE",[savedConversationId,request.authUser!.id]);
         }
-        await client.query("INSERT INTO messages(conversation_id,role,content) VALUES($1,'user',$2),($1,'assistant',$3)",[savedConversationId,lastUser.content,answer]);
+        await client.query("INSERT INTO messages(conversation_id,role,content) VALUES($1,'user',$2)",[savedConversationId,lastUser.content]);
+        const assistant=await client.query("INSERT INTO messages(conversation_id,role,content) VALUES($1,'assistant',$2) RETURNING id",[savedConversationId,answer]);
+        await client.query("INSERT INTO usage_records(user_id,conversation_id,assistant_message_id,provider,model,prompt_tokens,completion_tokens,total_tokens,request_id,latency_ms,outcome) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'completed')",[request.authUser!.id,savedConversationId,assistant.rows[0].id,process.env.MODEL_PROVIDER??"openai-compatible",streamModel,streamUsage.promptTokens,streamUsage.completionTokens,streamUsage.totalTokens,streamRequestId,Date.now()-startedAt]);
         await client.query("UPDATE conversations SET updated_at=now() WHERE id=$1",[savedConversationId]);
         await client.query("COMMIT");
+        committed=true;
       }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
       if(await write(`event: adaai.conversation\ndata: ${JSON.stringify({conversationId:savedConversationId})}\n\n`)){
         await write("data: [DONE]\n\n");
@@ -444,6 +485,7 @@ app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"as
       }
     }finally{
       reply.raw.off("close",abortOnClose);
+      if(!committed)await recordIncompleteUsage(request.authUser!.id,abort.signal.aborted?"aborted":"failed",Date.now()-startedAt);
       if(abort.signal.aborted)await reader?.cancel().catch(()=>{});
       reader?.releaseLock();
       if(hijacked&&!reply.raw.destroyed&&!reply.raw.writableEnded)reply.raw.end();
@@ -455,3 +497,4 @@ let stopRetentionCleanup: (() => void) | undefined;
 app.addHook("onClose",async()=>{stopRetentionCleanup?.();await pool.end();});
 async function start(){await initializeDatabase();stopRetentionCleanup=startRetentionCleanup(pool);await app.listen({port,host:"0.0.0.0"});}
 start().catch(error=>{app.log.error(error);process.exit(1);});
+

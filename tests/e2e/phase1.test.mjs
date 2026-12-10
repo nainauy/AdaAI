@@ -173,6 +173,37 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   assert.match(chatAData.choices?.[0]?.message?.content ?? "", /QA mock response: hello from account A/);
   assert.ok(chatAData.conversationId, "chat should return persisted conversation id");
 
+  for (const usageCase of ["usage-missing", "usage-malformed"]) {
+    const result = await request("/api/v1/chat/completions", secondCookie, {
+      method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: usageCase }] })
+    });
+    assert.equal(result.status, 200);
+  }
+  const failedUsageResponse = await request("/api/v1/chat/completions", secondCookie, {
+    method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "usage-provider-error" }] })
+  });
+  assert.equal(failedUsageResponse.status, 503);
+
+  const usageAResponse = await request("/api/v1/usage?limit=100", secondCookie);
+  assert.equal(usageAResponse.status, 200);
+  const usageA = await usageAResponse.json();
+  assert.equal(usageA.summary.request_count, 4);
+  assert.equal(Number(usageA.summary.total_tokens), 2);
+  assert.equal(usageA.records.length, 4);
+  const reportedUsage = usageA.records.find(record => record.assistant_message_id && Number(record.total_tokens) === 2);
+  assert.equal(reportedUsage?.provider, "openai-compatible");
+  assert.equal(reportedUsage?.model, "adaai-qa-mock");
+  assert.equal(reportedUsage?.request_id, "chatcmpl-adaai-qa");
+  assert.equal(reportedUsage?.outcome, "completed");
+  assert.ok(reportedUsage?.latency_ms >= 0);
+  assert.equal(usageA.records.filter(record => record.outcome === "completed" && record.total_tokens === null).length, 2, "missing or malformed provider usage is retained as unknown, never fabricated");
+  assert.ok(usageA.records.some(record => record.outcome === "failed"), "failed provider responses are audited without counting tokens");
+  const usagePage = await (await request("/api/v1/usage?limit=1&offset=1", secondCookie)).json();
+  assert.equal(usagePage.records.length, 1, "usage records support bounded pagination");
+  const futureUsage = await (await request("/api/v1/usage?from=2099-01-01T00:00:00.000Z", secondCookie)).json();
+  assert.equal(futureUsage.summary.request_count, 0, "usage summaries honor date range filters");
+  assert.equal((await request("/api/v1/usage?limit=101", secondCookie)).status, 400, "usage page size is bounded");
+
   const historyA = await request("/api/v1/conversations", secondCookie);
   assert.equal(historyA.status, 200);
   const conversationsA = (await historyA.json()).conversations;
@@ -196,6 +227,7 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   }).join("");
   assert.equal(streamedContent, "QA mock response: hello streamed");
   assert.match(streamText, /data: \[DONE\]/);
+  assert.match(streamText, /chatcmpl-adaai-stream-qa/, "provider usage metadata remains in the terminal SSE usage frame");
   const conversationEvent = streamText.split(/\r?\n/).find(line => line.startsWith("data:") && line.includes("conversationId"));
   assert.ok(conversationEvent, "completed stream must include its persisted conversation ID");
   const streamedConversationId = JSON.parse(conversationEvent.slice(5).trim()).conversationId;
@@ -203,6 +235,10 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   const streamedMessagesResponse = await request(`/api/v1/conversations/${streamedConversationId}/messages`, secondCookie);
   assert.equal(streamedMessagesResponse.status, 200);
   assert.deepEqual((await streamedMessagesResponse.json()).messages.map(message => message.role), ["user", "assistant"]);
+  const usageAfterStream = await (await request("/api/v1/usage?limit=100", secondCookie)).json();
+  assert.equal(usageAfterStream.summary.request_count, 5);
+  assert.equal(Number(usageAfterStream.summary.total_tokens), 7);
+  assert.ok(usageAfterStream.records.some(record => record.request_id === "chatcmpl-adaai-stream-qa" && Number(record.total_tokens) === 5));
 
   const beforeCancelledStream = await request("/api/v1/conversations", secondCookie);
   const beforeCancelledCount = (await beforeCancelledStream.json()).conversations.length;
@@ -222,6 +258,8 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
   await new Promise(resolve => setTimeout(resolve, 150));
   const afterCancelledStream = await request("/api/v1/conversations", secondCookie);
   assert.equal((await afterCancelledStream.json()).conversations.length, beforeCancelledCount, "cancelled streams must not persist partial conversations");
+  const usageAfterCancel = await (await request("/api/v1/usage?limit=100", secondCookie)).json();
+  assert.ok(usageAfterCancel.records.some(record => record.outcome === "aborted"), "cancelled generations are audited as aborted, not completed usage");
 
   const b = await register(bEmail);
   const chatB = await request("/api/v1/chat/completions", b.cookie, {
@@ -233,6 +271,11 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
 
   const bCannotReadA = await request(`/api/v1/conversations/${chatAData.conversationId}/messages`, b.cookie);
   assert.equal(bCannotReadA.status, 404, "cross-account conversation access must be hidden");
+  const usageBResponse = await request("/api/v1/usage", b.cookie);
+  assert.equal(usageBResponse.status, 200);
+  const usageB = await usageBResponse.json();
+  assert.equal(usageB.summary.request_count, 1);
+  assert.ok(usageB.records.every(record => record.conversation_id === chatBData.conversationId), "usage records must be scoped to the authenticated account");
 
   const aCannotReadB = await request(`/api/v1/conversations/${chatBData.conversationId}/messages`, secondCookie);
   assert.equal(aCannotReadB.status, 404, "cross-account conversation access must be hidden");
@@ -390,3 +433,4 @@ test("Phase 1 account, chat persistence, tenant isolation, origin protection, an
 
   console.log("PASS: registration, export/delete, duplicate rejection, authentication, origin protection, distributed login rate limit, mock chat, persistence, history, cross-account isolation, logout");
 });
+

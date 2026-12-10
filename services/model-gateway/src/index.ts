@@ -43,7 +43,7 @@ app.post<{ Body: { messages?: Array<{ role: "system"|"user"|"assistant"; content
     const upstream = await fetch(`${base}/chat/completions`, {
       method: "POST",
       headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-      body: JSON.stringify({ model: process.env.OPENAI_MODEL ?? "gpt-4.1-mini", messages: request.body.messages, max_tokens: maxOutputTokens, stream: true }),
+      body: JSON.stringify({ model: process.env.OPENAI_MODEL ?? "gpt-4.1-mini", messages: request.body.messages, max_tokens: maxOutputTokens, stream: true, stream_options: { include_usage: true } }),
       signal: AbortSignal.any([abort.signal, AbortSignal.timeout(55000)])
     });
     if (!upstream.ok) {
@@ -84,3 +84,4 @@ app.post<{ Body: { messages?: Array<{ role: "system"|"user"|"assistant"; content
 });
 
 app.listen({ port, host: "0.0.0.0" }).catch(error => { app.log.error(error); process.exit(1); });
+

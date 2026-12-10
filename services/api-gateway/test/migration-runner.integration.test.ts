@@ -34,7 +34,7 @@ test("fresh PostgreSQL database applies every migration and records the ledger",
     const ledger = await client.query<{ version: string; checksum: string }>(
       "SELECT version, checksum FROM schema_migrations ORDER BY version"
     );
-    assert.equal(ledger.rowCount, 7);
+    assert.equal(ledger.rowCount, 8);
     assert.deepEqual(ledger.rows.map(row => row.version), [
       "001_initial.sql",
       "002_password_hash.sql",
@@ -42,14 +42,15 @@ test("fresh PostgreSQL database applies every migration and records the ledger",
       "004_rate_limit_buckets.sql",
       "005_auth_session_metadata.sql",
       "006_email_action_tokens.sql",
-      "007_auth_refresh_tokens.sql"
+      "007_auth_refresh_tokens.sql",
+      "008_usage_records.sql"
     ]);
     assert.ok(ledger.rows.every(row => /^[a-f0-9]{64}$/.test(row.checksum)));
     const tables = await client.query<{ table_name: string }>(
       "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()"
     );
     const names = new Set(tables.rows.map(row => row.table_name));
-    for (const required of ["users", "conversations", "messages", "user_preferences", "auth_sessions", "rate_limit_buckets", "email_action_tokens", "auth_refresh_tokens", "schema_migrations"]) {
+    for (const required of ["users", "conversations", "messages", "user_preferences", "auth_sessions", "rate_limit_buckets", "email_action_tokens", "auth_refresh_tokens", "usage_records", "schema_migrations"]) {
       assert.ok(names.has(required), `missing table ${required}`);
     }
     const sessionColumns = await client.query<{ column_name: string }>(
@@ -96,7 +97,8 @@ test("upgrade of a legacy baseline preserves existing user data and applies only
       "004_rate_limit_buckets.sql",
       "005_auth_session_metadata.sql",
       "006_email_action_tokens.sql",
-      "007_auth_refresh_tokens.sql"
+      "007_auth_refresh_tokens.sql",
+      "008_usage_records.sql"
     ]);
     const columns = await client.query<{ column_name: string }>(
       "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'auth_sessions'"
@@ -105,3 +107,4 @@ test("upgrade of a legacy baseline preserves existing user data and applies only
     for (const required of ["device_label", "device_type", "browser", "ip_hash"]) assert.ok(sessionColumns.has(required));
   });
 });
+

@@ -2,12 +2,12 @@
 
 > Single source of truth for the next developer/IDE/AI. Read this file before changing code.
 
-## Current verified state — 2026-12-09 13:01 ICT
+## Current verified state — 2026-12-10 10:52 ICT
 
 - Repository: https://github.com/nainauy/AdaAI
 - Active branch: `feature/phase1-foundation`
-- Verified branch HEAD: `540c70733f4b3a9d923ed0bae45708c61758ca42` — `docs: mark privacy controls QA complete`.
-- CI Run #210 PASSED against that exact HEAD. All 17 validation stages passed, including Docker Compose validation, API unit + PostgreSQL migration integration, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright. Run: https://github.com/nainauy/AdaAI/actions/runs/48232620240
+- Verified branch HEAD before this work: `b9363e6ed168115538ed2f6594053b6f1e59e7c5` — `docs: record backup and restore tooling status`.
+- Latest CI before this work: Run #48248888538 PASSED against `b9363e6ed168115538ed2f6594053b6f1e59e7c5` (GitHub Actions URL: https://github.com/nainauy/AdaAI/actions/runs/48248888538).
 - Privacy export/deletion implementation was validated by CI #209; the handoff-only commit was validated by CI #210.
 - Chat abuse guardrails (per-IP/account request quotas, daily quota, prompt cap, server-side output-token cap) were validated by CI #200.
 - SSE streaming/cancellation was validated by CI #191.
@@ -16,7 +16,7 @@
 - Required email verification and password recovery were validated by CI #139.
 - No merge to `main`, no production deployment, and no database-volume reset.
 
-## Next milestone — Usage metering foundation
+## Current work — Usage metering foundation (implementation and CI pending)
 
 Implement auditable per-request usage records before subscription/billing work:
 1. Capture provider-reported model, prompt tokens, completion tokens, total tokens, request ID, latency, and outcome for non-streaming and streaming completions.
@@ -27,7 +27,7 @@ Implement auditable per-request usage records before subscription/billing work:
 6. Keep pricing/cost estimates separate from token facts; do not invent provider prices. Cost calculation requires versioned model pricing configuration and explicit currency.
 7. Run full CI and update this handoff before starting the next milestone.
 
-This is the next implementation target; it is not yet implemented or QA-passed.
+Implementation now adds `008_usage_records.sql`, strict provider usage parsing, atomic usage/message persistence, a cookie-authenticated usage summary endpoint, and deterministic usage/failure/stream E2E coverage. The working tree is based on the verified HEAD above; it has not yet been committed or pushed. Local typecheck and API unit tests pass. PostgreSQL integration and browser E2E require Docker, which is unavailable in the local environment. The Next.js web build compiles but standalone output fails while creating dependency symlinks on Windows. Push the implementation to the feature branch and require GitHub Actions to pass before marking the milestone complete.
 
 ## Latest QA update — 2026-12-08
 
@@ -290,3 +290,4 @@ Scope: reviewed the latest `feature/phase1-foundation` HEAD (`328fc47dd5c2734298
 - Production backup scheduling, managed-provider selection, off-site retention, alerts, key custody, and a witnessed restore drill remain unconfigured. A manual `pg_dump` helper is not a production backup service.
 - This tooling/runbook is documentation and shell-script-only; CI does not execute either script. Review the scripts in a disposable test environment before relying on them operationally.
 - CI for the documentation commit is pending. No merge to `main` or production deployment.
+
