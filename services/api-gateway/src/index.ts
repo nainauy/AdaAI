@@ -10,6 +10,7 @@ import { createEmailSenderFromEnvironment } from "./email-delivery.js";
 import { startRetentionCleanup } from "./retention-cleanup.js";
 import { parseRegisterInput, parseLoginInput, parseConversationTitle, parseChatInput, parseSessionId } from "./validation.js";
 import { parseTokenUsage, providerModel, providerRequestId } from "./usage.js";
+import { hasEntitlement } from "./subscriptions.js";
 
 const trustedProxyCidrs = (process.env.TRUSTED_PROXY_CIDRS ?? "").split(",").map(value => value.trim()).filter(Boolean);
 const app = Fastify({
@@ -61,6 +62,12 @@ async function enforceChatRateLimits(request: FastifyRequest, reply: FastifyRepl
   if (!await enforceRateLimit(request, reply, "chat:ip", request.ip, configuredLimit("CHAT_IP_RATE_LIMIT_MAX_HITS", 60, 1000), 900)) return false;
   if (!await enforceRateLimit(request, reply, "chat:user", userId, configuredLimit("CHAT_USER_RATE_LIMIT_MAX_HITS", 20, 500), 900)) return false;
   return enforceRateLimit(request, reply, "chat:user:daily", userId, configuredLimit("CHAT_USER_DAILY_RATE_LIMIT_MAX_HITS", 100, 5000), 86400);
+}
+
+async function enforceChatEntitlement(request: FastifyRequest, reply: FastifyReply): Promise<boolean> {
+  if (await hasEntitlement(pool, request.authUser!.id, "chat.access")) return true;
+  reply.code(403).send({ error: { code: "ENTITLEMENT_REQUIRED", message: "Your current plan does not include chat access." } });
+  return false;
 }
 
 app.get("/health", async (_request, reply) => { try { await pool.query("SELECT 1"); return { status: "ok", service: "api-gateway", database: "ok" }; } catch { return reply.code(503).send({ status: "degraded", service: "api-gateway", database: "unavailable" }); } });
@@ -343,7 +350,7 @@ app.get<{Querystring:{from?:string;to?:string;limit?:string;offset?:string}}>("/
 });
 app.get<{Params:{id:string}}>("/v1/conversations/:id/messages",{preHandler:authenticate},async(request,reply)=>{const own=await pool.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 AND archived_at IS NULL",[request.params.id,request.authUser!.id]);if(!own.rowCount)return reply.code(404).send({error:{message:"Conversation not found."}});const r=await pool.query("SELECT id,role,content,created_at FROM messages WHERE conversation_id=$1 AND role IN ('user','assistant') ORDER BY created_at ASC LIMIT 500",[request.params.id]);return {messages:r.rows};});
 app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"assistant";content:string}>}}>("/v1/chat/completions",{preHandler:authenticate},async(request,reply)=>{
- const input=parseChatInput(request.body);if(!input)return reply.code(400).send({error:{message:"Provide 1–100 valid messages within the total prompt size limit, and a valid conversation ID."}});if(!await enforceChatRateLimits(request,reply,request.authUser!.id))return;const {messages,conversationId}=input;const lastUser=[...messages].reverse().find(m=>m.role==="user")!;
+ const input=parseChatInput(request.body);if(!input)return reply.code(400).send({error:{message:"Provide 1–100 valid messages within the total prompt size limit, and a valid conversation ID."}});if(!await enforceChatEntitlement(request,reply))return;if(!await enforceChatRateLimits(request,reply,request.authUser!.id))return;const {messages,conversationId}=input;const lastUser=[...messages].reverse().find(m=>m.role==="user")!;
  if(conversationId){const own=await pool.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2 AND archived_at IS NULL",[conversationId,request.authUser!.id]);if(!own.rowCount)return reply.code(404).send({error:{message:"Conversation not found."}});}
  const startedAt=Date.now();
  try{const upstream=await fetch(`${modelGateway}/internal/chat/completions`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({messages}),signal:AbortSignal.timeout(60000)});const payload=await upstream.json().catch(()=>({error:{message:"Invalid response from model gateway."}}));const completion=payload as {id?:unknown;model?:unknown;usage?:unknown;choices?:Array<{message?:{content?:unknown}}>};if(!upstream.ok){await recordIncompleteUsage(request.authUser!.id,"failed",Date.now()-startedAt,completion);return reply.code(upstream.status).send(payload);}const answer=completion.choices?.[0]?.message?.content;if(typeof answer!=="string"){await recordIncompleteUsage(request.authUser!.id,"failed",Date.now()-startedAt,completion);return reply.code(502).send({error:{message:"The model provider returned an unexpected response."}});}const usage=parseTokenUsage(completion.usage);const latencyMs=Date.now()-startedAt;
@@ -357,6 +364,7 @@ app.post<{Body:{conversationId?:string;messages?:Array<{role:"system"|"user"|"as
   async(request,reply)=>{
     const input=parseChatInput(request.body);
     if(!input)return reply.code(400).send({error:{message:"Provide 1–100 valid messages within the total prompt size limit, and a valid conversation ID."}});
+    if(!await enforceChatEntitlement(request,reply))return;
     if(!await enforceChatRateLimits(request,reply,request.authUser!.id))return;
     const {messages,conversationId}=input;
     const lastUser=[...messages].reverse().find(m=>m.role==="user")!;
@@ -497,5 +505,6 @@ let stopRetentionCleanup: (() => void) | undefined;
 app.addHook("onClose",async()=>{stopRetentionCleanup?.();await pool.end();});
 async function start(){await initializeDatabase();stopRetentionCleanup=startRetentionCleanup(pool);await app.listen({port,host:"0.0.0.0"});}
 start().catch(error=>{app.log.error(error);process.exit(1);});
+
 
 

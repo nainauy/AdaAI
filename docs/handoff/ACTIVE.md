@@ -2,6 +2,13 @@
 
 > Single source of truth for the next developer/IDE/AI. Read this file before changing code.
 
+## Latest continuation — subscription foundation in progress — 2026-12-10
+
+- Starting branch was verified at `55dcf214337a09227990d463e27efe89302809f7`; CI Run #48477953419 passed all validation stages.
+- Product vision leaves paid tiers, prices, launch markets, and payment provider undecided. The current work defines a provider-neutral, free-only entitlement base and does not activate billing or customer charges.
+- Policy: `docs/product/SUBSCRIPTIONS.md`. Implementation and full CI are pending; update this section with the source commit and run before marking the roadmap item complete.
+- Expected next business decisions before paid checkout: target markets, included paid benefits/limits, display currency/tax treatment, cancellation/grace/refund policy, and payment provider.
+
 ## Latest continuation — model cost estimates complete — 2026-12-10
 
 - Verified starting branch: `feature/phase1-foundation` at `34bc62aeea7d0782074f0001101919508cb5b145`; it was fetched from GitHub before edits.
@@ -313,5 +320,6 @@ Scope: reviewed the latest `feature/phase1-foundation` HEAD (`328fc47dd5c2734298
 - Production backup scheduling, managed-provider selection, off-site retention, alerts, key custody, and a witnessed restore drill remain unconfigured. A manual `pg_dump` helper is not a production backup service.
 - This tooling/runbook is documentation and shell-script-only; CI does not execute either script. Review the scripts in a disposable test environment before relying on them operationally.
 - CI for the documentation commit is pending. No merge to `main` or production deployment.
+
 
 

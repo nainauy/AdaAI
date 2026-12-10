@@ -51,3 +51,6 @@ AdaAI is a global, consumer-first AI platform for everyday life. It should make 
 - Data residency, retention and deletion policy.
 - Subscription tiers, quotas and payment provider.
 - Initial launch languages and target markets.
+
+The internal provider-neutral subscription baseline is documented in `docs/product/SUBSCRIPTIONS.md`; paid tiers, pricing, target markets, and payment provider remain open production decisions.
+

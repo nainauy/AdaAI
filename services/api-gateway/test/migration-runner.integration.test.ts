@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import pg from "pg";
 import type { PoolClient } from "pg";
 import { runMigrations } from "../src/migration-runner.js";
+import { hasEntitlement } from "../src/subscriptions.js";
 
 const databaseUrl = process.env.MIGRATION_TEST_DATABASE_URL;
 const migrationsDir = process.env.DB_MIGRATIONS_DIR ?? resolve(process.cwd(), "../../database/schema");
@@ -34,7 +35,7 @@ test("fresh PostgreSQL database applies every migration and records the ledger",
     const ledger = await client.query<{ version: string; checksum: string }>(
       "SELECT version, checksum FROM schema_migrations ORDER BY version"
     );
-    assert.equal(ledger.rowCount, 9);
+    assert.equal(ledger.rowCount, 10);
     assert.deepEqual(ledger.rows.map(row => row.version), [
       "001_initial.sql",
       "002_password_hash.sql",
@@ -44,14 +45,15 @@ test("fresh PostgreSQL database applies every migration and records the ledger",
       "006_email_action_tokens.sql",
       "007_auth_refresh_tokens.sql",
       "008_usage_records.sql",
-      "009_model_pricing.sql"
+      "009_model_pricing.sql",
+      "010_subscription_foundation.sql"
     ]);
     assert.ok(ledger.rows.every(row => /^[a-f0-9]{64}$/.test(row.checksum)));
     const tables = await client.query<{ table_name: string }>(
       "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()"
     );
     const names = new Set(tables.rows.map(row => row.table_name));
-    for (const required of ["users", "conversations", "messages", "user_preferences", "auth_sessions", "rate_limit_buckets", "email_action_tokens", "auth_refresh_tokens", "usage_records", "model_pricing", "schema_migrations"]) {
+    for (const required of ["users", "conversations", "messages", "user_preferences", "auth_sessions", "rate_limit_buckets", "email_action_tokens", "auth_refresh_tokens", "usage_records", "model_pricing", "subscription_plans", "plan_entitlements", "user_subscriptions", "schema_migrations"]) {
       assert.ok(names.has(required), `missing table ${required}`);
     }
     const pricing = await client.query<{ model:string; version:string; currency:string; input_cost_per_million:string; cached_input_cost_per_million:string; output_cost_per_million:string }>(
@@ -60,6 +62,15 @@ test("fresh PostgreSQL database applies every migration and records the ledger",
     assert.equal(pricing.rowCount,2);
     assert.ok(pricing.rows.every(row=>row.version==="openai-standard-2026-12-10-v1"&&row.currency==="USD"));
     assert.ok(pricing.rows.every(row=>row.input_cost_per_million==="0.400000"&&row.cached_input_cost_per_million==="0.100000"&&row.output_cost_per_million==="1.600000"));
+    const user = await client.query<{ id:string }>("INSERT INTO users(email,display_name,auth_provider) VALUES($1,$2,$3) RETURNING id",["subscription-user@adaai.test","Subscription User","password"]);
+    assert.equal(await hasEntitlement(client,user.rows[0]!.id,"chat.access"),true,"new users receive the active free-plan chat entitlement");
+    assert.equal(await hasEntitlement(client,user.rows[0]!.id,"unknown.capability"),false,"unconfigured entitlements fail closed");
+    const restrictedPlan = await client.query<{ id:string }>("INSERT INTO subscription_plans(code,version,display_name) VALUES('restricted',1,'Restricted') RETURNING id");
+    const restrictedUser = await client.query<{ id:string }>("INSERT INTO users(email,display_name,auth_provider) VALUES($1,$2,$3) RETURNING id",["restricted-user@adaai.test","Restricted User","password"]);
+    await client.query("UPDATE user_subscriptions SET status='ended',ends_at=now() WHERE user_id=$1 AND status='active'",[restrictedUser.rows[0]!.id]);
+    await client.query("INSERT INTO user_subscriptions(user_id,plan_id,status) VALUES($1,$2,'active')",[restrictedUser.rows[0]!.id,restrictedPlan.rows[0]!.id]);
+    assert.equal(await hasEntitlement(client,restrictedUser.rows[0]!.id,"chat.access"),false,"a plan without a grant cannot use chat");
+    await assert.rejects(client.query("UPDATE plan_entitlements SET value='false' WHERE entitlement_key='chat.access'"),/append-only/);
     const sessionColumns = await client.query<{ column_name: string }>(
       "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'auth_sessions'"
     );
@@ -84,6 +95,7 @@ test("upgrade of a legacy baseline preserves existing user data and applies only
     const userId = inserted.rows[0]!.id;
 
     await runMigrations(client);
+    assert.equal(await hasEntitlement(client,userId,"chat.access"),true,"legacy accounts are backfilled onto the free plan");
 
     const preserved = await client.query<{ id: string; email: string; display_name: string }>(
       "SELECT id, email, display_name FROM users WHERE id = $1",
@@ -106,7 +118,8 @@ test("upgrade of a legacy baseline preserves existing user data and applies only
       "006_email_action_tokens.sql",
       "007_auth_refresh_tokens.sql",
       "008_usage_records.sql",
-      "009_model_pricing.sql"
+      "009_model_pricing.sql",
+      "010_subscription_foundation.sql"
     ]);
     const columns = await client.query<{ column_name: string }>(
       "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'auth_sessions'"
@@ -142,5 +155,6 @@ test("versioned OpenAI USD pricing calculates only fully reported supported usag
     await assert.rejects(client.query("UPDATE model_pricing SET input_cost_per_million=0 WHERE provider='openai' AND model='gpt-4.1-mini'"),/append-only/);
   });
 });
+
 
 
