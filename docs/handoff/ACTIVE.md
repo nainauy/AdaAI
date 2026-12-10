@@ -6,8 +6,9 @@
 
 - Repository: https://github.com/nainauy/AdaAI
 - Active branch: `feature/phase1-foundation`
-- Verified branch HEAD: `6e6261813187f909631f9f20210ba5fadb480462` — `feat(usage): record provider token usage`.
-- CI Run #48468436128 PASSED against that exact HEAD: migration integration, API tests, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright all passed (https://github.com/nainauy/AdaAI/actions/runs/48468436128).
+- Latest implementation commit: `6e6261813187f909631f9f20210ba5fadb480462` — `feat(usage): record provider token usage`.
+- CI Run #48468436128 PASSED against that exact source commit: migration integration, API tests, typecheck, build, Phase 1 E2E, and desktop/mobile Playwright all passed (https://github.com/nainauy/AdaAI/actions/runs/48468436128).
+- Handoff-only commits `05907deff5d1f92e00c424d344673ab155776d22` and `fa9fc6229196a8840445da128a007ecf7970135d` also passed the full CI workflow (#48469125797 and #48469770773).
 - Privacy export/deletion implementation was validated by CI #209; the handoff-only commit was validated by CI #210.
 - Chat abuse guardrails (per-IP/account request quotas, daily quota, prompt cap, server-side output-token cap) were validated by CI #200.
 - SSE streaming/cancellation was validated by CI #191.
